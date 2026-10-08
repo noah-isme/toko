@@ -85,6 +85,12 @@ export function normalizeError(error: unknown): string {
   if (error && typeof error === 'object') {
     const maybeError = error as MaybeError;
 
+    // Legacy `ApiError` shape from fetchWithCreds: { error: { code, message }, status }.
+    const nestedMessage = extractMessage(maybeError.error);
+    if (nestedMessage) {
+      return nestedMessage;
+    }
+
     const responseMessage = maybeError.response && getDataMessage(maybeError.response.data);
     if (responseMessage) {
       return responseMessage;

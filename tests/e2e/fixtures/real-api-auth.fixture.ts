@@ -6,6 +6,9 @@ export interface RealApiFixtures {
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8080/api/v1';
 
+// The API's CSRF middleware only compares the header with the cookie value.
+export const CSRF_PAIR = { 'X-CSRF-Token': 'e2e-csrf', Cookie: 'X-CSRF-Token=e2e-csrf' };
+
 export async function loginWithRealApi(page: Page, email: string, password: string) {
   await page.goto('/login');
 

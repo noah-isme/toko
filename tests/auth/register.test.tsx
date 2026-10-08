@@ -175,4 +175,27 @@ describe('RegisterPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/Email already exists/i);
   });
+
+  it('redirects to /login?registered=1 when registration succeeded but auto-login failed', async () => {
+    const user = userEvent.setup();
+
+    vi.mocked(authApi.register).mockRejectedValue(
+      Object.assign(new Error('Akun berhasil dibuat, silakan masuk.'), {
+        code: 'REGISTERED_LOGIN_FAILED',
+      }) as never,
+    );
+
+    renderWithProviders(<RegisterPage />);
+    await waitForForm();
+
+    await user.type(screen.getByLabelText(/Name/i), 'John Doe');
+    await user.type(screen.getByLabelText(/Email/i), 'john@example.com');
+    await user.type(screen.getByLabelText(/^Password$/i), 'SecurePass123');
+    await user.type(screen.getByLabelText(/Confirm Password/i), 'SecurePass123');
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: /Register/i }));
+
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/login?registered=1'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });

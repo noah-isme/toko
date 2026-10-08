@@ -3,8 +3,6 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { useCreatePaymentIntentMutation } from '@/entities/payment/api/hooks';
-
 function createQueryClient() {
   return new QueryClient({
     defaultOptions: {
@@ -16,20 +14,19 @@ function createQueryClient() {
 }
 
 describe('useCreatePaymentIntentMutation with real API base', () => {
-  const originalEnv = process.env.NEXT_PUBLIC_API_URL;
-
   afterEach(() => {
-    if (originalEnv === undefined) {
-      delete process.env.NEXT_PUBLIC_API_URL;
-    } else {
-      process.env.NEXT_PUBLIC_API_URL = originalEnv;
-    }
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    vi.resetModules();
   });
 
   it('posts to backend API URL and parses optional fields', async () => {
-    process.env.NEXT_PUBLIC_API_URL = 'https://backend.example.com/api';
+    // apiClient freezes its base URL at import time, so set the env first and
+    // import the hook module afterwards.
+    vi.stubEnv('NEXT_PUBLIC_API_URL', 'https://backend.example.com/api');
+    vi.resetModules();
+    const { useCreatePaymentIntentMutation } = await import('@/entities/payment/api/hooks');
 
     const responsePayload = {
       data: {
@@ -70,15 +67,15 @@ describe('useCreatePaymentIntentMutation with real API base', () => {
       expect(result.current.data).toMatchObject(responsePayload.data);
     });
 
-    expect(fetchMock).toHaveBeenCalledWith(
-      'https://backend.example.com/api/payments/intent',
-      expect.objectContaining({
-        method: 'POST',
-        credentials: 'include',
-      }),
+    // A CSRF bootstrap GET may precede the intent POST, so locate it by URL/method.
+    const intentCall = fetchMock.mock.calls.find(
+      ([url, init]) =>
+        url === 'https://backend.example.com/api/payments/intent' && init?.method === 'POST',
     );
+    expect(intentCall).toBeDefined();
 
-    const [, options] = fetchMock.mock.calls[0];
+    const [, options] = intentCall!;
+    expect(options).toMatchObject({ method: 'POST', credentials: 'include' });
     const headers = options?.headers as Headers | undefined;
 
     expect(headers).toBeInstanceOf(Headers);

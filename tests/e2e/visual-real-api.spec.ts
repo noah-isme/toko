@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { test, expect } from './fixtures/real-api-auth.fixture';
+import { test, expect, CSRF_PAIR } from './fixtures/real-api-auth.fixture';
 
 const SCREENSHOT_DIR = 'test-results/screenshots/real-api';
 
@@ -73,15 +73,19 @@ test.describe('Visual E2E Tests with Real Toko API', () => {
   // localStorage. Going through the API keeps checkout tests independent of the
   // registration form's markup and validation rules.
   async function signInViaApi(page: Page) {
+    const tenantId = process.env.NEXT_PUBLIC_TENANT_ID?.trim();
+    const headers = { ...CSRF_PAIR, ...(tenantId ? { 'X-Tenant-ID': tenantId } : {}) };
     const email = `checkout.${Date.now()}.${Math.random().toString(36).slice(2, 8)}@example.com`;
     const password = 'Password123!';
 
     const registerResponse = await page.request.post(`${API_URL}/auth/register`, {
+      headers,
       data: { name: 'Checkout Tester', email, password },
     });
     expect(registerResponse.ok()).toBeTruthy();
 
     const loginResponse = await page.request.post(`${API_URL}/auth/login`, {
+      headers,
       data: { email, password },
     });
     expect(loginResponse.ok()).toBeTruthy();

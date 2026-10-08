@@ -73,7 +73,7 @@ API (snake_case) → Mapper → Entity (camelCase) → Components
 
 ### Authentication (`authApi`)
 
-- `register()` - Register new user
+- `register()` - Register new user (API returns only the user, so it then logs in and returns `{ user, accessToken }`; throws `REGISTERED_LOGIN_FAILED` if that login fails)
 - `login()` - Login with email/password
 - `logout()` - Logout current user
 - `getCurrentUser()` - Get authenticated user

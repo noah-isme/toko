@@ -17,6 +17,7 @@ import type { ApiError } from '@/entities/checkout/api/client';
 import type { OrderDraft } from '@/entities/checkout/api/hooks';
 import { loadOrderDraft } from '@/entities/checkout/utils/draftStorage';
 import {
+  PAYMENT_INTENT_CONFLICT_MESSAGES,
   useCreatePaymentIntentMutation,
   usePaymentStatusQuery,
 } from '@/entities/payment/api/hooks';
@@ -34,6 +35,10 @@ import { GuardedButton } from '@/shared/ui/GuardedButton';
 import { useToast } from '@/shared/ui/toast';
 
 const failureStatuses: Array<PaymentStatus['status']> = ['FAILED', 'EXPIRED', 'REFUNDED'];
+
+// Terminal but not a failure: the payment arrived for an order that can no longer be fulfilled.
+const REFUND_PENDING_NOTICE =
+  'Pembayaran diterima untuk pesanan yang sudah dibatalkan; dana akan dikembalikan';
 
 export default function CheckoutReviewPage() {
   return (
@@ -53,6 +58,8 @@ function CheckoutReviewContent() {
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [failedStatus, setFailedStatus] = useState<PaymentStatus['status'] | null>(null);
+  const [paymentConflict, setPaymentConflict] = useState(false);
+  const [refundPending, setRefundPending] = useState(false);
   const [watcherActive, setWatcherActive] = useState(false);
   const [manualCheckToken, setManualCheckToken] = useState(0);
   const [now, setNow] = useState(() => Date.now());
@@ -155,6 +162,8 @@ function CheckoutReviewContent() {
       }
 
       setPaymentError(null);
+      setPaymentConflict(false);
+      setRefundPending(false);
       setStatusError(null);
       setFailedStatus(null);
       setWatcherActive(false);
@@ -165,6 +174,13 @@ function CheckoutReviewContent() {
       } catch (error) {
         const apiError = error as ApiError;
         setPaymentIntent(null);
+        const conflictMessage =
+          apiError?.status === 409 ? PAYMENT_INTENT_CONFLICT_MESSAGES[apiError.error?.code] : null;
+        if (conflictMessage) {
+          setPaymentConflict(true);
+          setPaymentError(conflictMessage);
+          return;
+        }
         setPaymentError(
           apiError?.error?.message ?? 'Tidak dapat membuat payment intent. Silakan coba lagi.',
         );
@@ -243,6 +259,11 @@ function CheckoutReviewContent() {
     });
     router.push(`/checkout/success?orderId=${encodedOrderId}`);
   }, [cartId, orderId, pushToast, queryClient, router]);
+
+  const handleStatusRefundPending = useCallback(() => {
+    setWatcherActive(false);
+    setRefundPending(true);
+  }, []);
 
   const handleStatusFailed = useCallback(
     (status: PaymentStatus['status']) => {
@@ -408,7 +429,22 @@ function CheckoutReviewContent() {
                 className="rounded border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
                 role="alert"
               >
-                {paymentError}
+                <p>{paymentError}</p>
+                {paymentConflict ? (
+                  <p className="mt-2">
+                    <Link href="/cart" className="font-medium underline">
+                      Kembali ke keranjang
+                    </Link>
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            {refundPending ? (
+              <div
+                className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+                role="status"
+              >
+                {REFUND_PENDING_NOTICE}
               </div>
             ) : null}
           </section>
@@ -455,6 +491,7 @@ function CheckoutReviewContent() {
             manualCheckToken={manualCheckToken}
             onPaid={handleStatusPaid}
             onFailed={handleStatusFailed}
+            onRefundPending={handleStatusRefundPending}
             onError={handleStatusError}
           />
         </div>
@@ -611,6 +648,7 @@ interface PaymentStatusWatcherProps {
   manualCheckToken: number;
   onPaid: () => void;
   onFailed: (status: PaymentStatus['status']) => void;
+  onRefundPending: () => void;
   onError: (message: string) => void;
 }
 
@@ -620,6 +658,7 @@ function PaymentStatusWatcher({
   manualCheckToken,
   onPaid,
   onFailed,
+  onRefundPending,
   onError,
 }: PaymentStatusWatcherProps) {
   const statusQuery = usePaymentStatusQuery(orderId, { enabled: active && Boolean(orderId) });
@@ -641,10 +680,15 @@ function PaymentStatusWatcher({
       return;
     }
 
+    if (statusQuery.data?.status === 'REFUND_PENDING') {
+      onRefundPending();
+      return;
+    }
+
     if (statusQuery.data && failureStatuses.includes(statusQuery.data.status)) {
       onFailed(statusQuery.data.status);
     }
-  }, [active, onFailed, onPaid, statusQuery.data]);
+  }, [active, onFailed, onPaid, onRefundPending, statusQuery.data]);
 
   useEffect(() => {
     if (!active) {

@@ -4261,6 +4261,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/newsletter/subscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Subscribe to the store newsletter */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: email */
+                        email: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Subscribed successfully */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: {
+                                message?: string;
+                                email?: string;
+                                status?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Invalid email format or missing body */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/newsletter/subscribers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List newsletter subscribers */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    offset?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description List of subscribers */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/flash-sales": {
         parameters: {
             query?: never;
@@ -4407,6 +4500,15 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content?: never;
+                };
+                /** @description The order cannot take a payment. `RESERVATION_EXPIRED`: the stock reservation has expired; stock is released and the order is cancelled. `ORDER_NOT_PAYABLE`: the order is not `PENDING_PAYMENT` (or is already paid). */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
                 };
                 /** @description Payment provider error */
                 500: {
@@ -7371,10 +7473,10 @@ export interface components {
         };
         PaymentStatus: {
             /**
-             * @description Consolidated payment status (uppercase)
+             * @description Consolidated payment status (uppercase). `REFUND_PENDING` means the provider reported the payment as paid but the order could not be settled (for example it was already cancelled); the payment must be refunded manually.
              * @enum {string}
              */
-            status: "PENDING" | "PAID" | "FAILED" | "EXPIRED" | "REFUNDED";
+            status: "PENDING" | "PAID" | "FAILED" | "EXPIRED" | "REFUNDED" | "REFUND_PENDING";
         };
         AnalyticsSalesDay: {
             /**

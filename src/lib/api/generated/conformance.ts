@@ -16,11 +16,12 @@
  * expects. Client types may legitimately be looser (extra optional fields), but
  * anything the client requires must exist on the wire with a compatible type.
  */
-import type { components } from './schema';
+import type { components, paths } from './schema';
 
 import type {
   ApiAddressResponse,
   ApiProduct,
+  AuthResponse,
   Brand,
   CartItem,
   Category,
@@ -53,6 +54,18 @@ type _PaginationMatches = Expect<IsExactly<Required<Wire['Pagination']>, Paginat
 // Auth
 // ---------------------------------------------------------------------------
 type _UserSatisfiesClient = Expect<IsAssignable<Wire['User'], User>>;
+
+// POST /auth/register answers 201 `{ data: User }` (no tokens). A client that
+// types it as AuthResponse reads `accessToken` as undefined, so pin both sides.
+type _RegisterData = NonNullable<
+  NonNullable<
+    paths['/api/v1/auth/register']['post']['responses']['201']['content']['application/json']['data']
+  >
+>;
+type _RegisterReturnsUser = Expect<IsAssignable<_RegisterData, User>>;
+type _RegisterIsNotAuthResponse = Expect<
+  IsAssignable<AuthResponse, _RegisterData> extends true ? false : true
+>;
 
 // ---------------------------------------------------------------------------
 // Catalog

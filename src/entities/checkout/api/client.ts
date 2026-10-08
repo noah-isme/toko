@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { CSRF_HEADER_NAME, ensureCsrfToken, getCsrfTokenFromCookie } from '@/lib/api/apiClient';
+import { apiClient, ApiClientError } from '@/lib/api/apiClient';
 import { getApiBaseUrl } from '@/shared/config/env';
 
 export const baseURLFromEnv = () => {
@@ -10,6 +10,7 @@ export const baseURLFromEnv = () => {
 type FetchWithCredsOptions<T> = Omit<RequestInit, 'body'> & {
   schema?: z.ZodType<T>;
   body?: unknown;
+  requiresAuth?: boolean;
 };
 
 export type ApiError = {
@@ -23,13 +24,17 @@ export type ApiError = {
 const isFormData = (value: unknown): value is FormData =>
   typeof FormData !== 'undefined' && value instanceof FormData;
 
+/**
+ * Thin adapter over `apiClient` that keeps the legacy `ApiError` rejection shape
+ * used by the payment hooks and the review page. Auth, tenant header, CSRF and
+ * 401 refresh all live in `apiClient`.
+ */
 export async function fetchWithCreds<T = unknown>(
   path: string,
   options: FetchWithCredsOptions<T> = {},
 ): Promise<T> {
-  const { schema, body, headers, ...rest } = options;
+  const { schema, body, headers, requiresAuth = true, ...rest } = options;
   const requestHeaders = new Headers(headers);
-  const baseUrl = baseURLFromEnv().replace(/\/$/, '');
   let requestBody: BodyInit | undefined;
 
   if (body !== undefined) {
@@ -48,70 +53,19 @@ export async function fetchWithCreds<T = unknown>(
     }
   }
 
-  if (requestBody && !requestHeaders.has('Content-Type') && !isFormData(body)) {
-    requestHeaders.set('Content-Type', 'application/json');
-  }
-
-  const method = (rest.method || 'GET').toUpperCase();
-  const isMutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
-
-  if (isMutating && !requestHeaders.has(CSRF_HEADER_NAME)) {
-    let csrf = getCsrfTokenFromCookie();
-    if (!csrf) {
-      csrf = await ensureCsrfToken();
-    }
-    if (csrf) {
-      requestHeaders.set(CSRF_HEADER_NAME, csrf);
-    }
-  }
-
-  const response = await fetch(`${baseUrl}${path}`, {
-    ...rest,
-    body: requestBody,
-    credentials: 'include',
-    headers: requestHeaders,
-  });
-
-  if (!response.ok) {
-    throw await normalizeError(response);
-  }
-
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  const data = await response.json();
-  if (schema) {
-    return schema.parse(data);
-  }
-
-  return data as T;
-}
-
-async function normalizeError(response: Response): Promise<ApiError> {
-  let code = `HTTP_${response.status}`;
-  let message = response.statusText;
+  const init = { ...rest, body: requestBody, headers: requestHeaders, requiresAuth };
 
   try {
-    const body = (await response.clone().json()) as {
-      error?: { code?: string; message?: string };
-      code?: string;
-      message?: string;
-    };
-
-    if (body) {
-      code = body.error?.code ?? body.code ?? code;
-      message = body.error?.message ?? body.message ?? message;
-    }
+    // `apiClient` selects its schema overload via `'schema' in options`, so the key
+    // must be absent (not undefined) when no schema is given.
+    return schema ? await apiClient<T>(path, { ...init, schema }) : await apiClient<T>(path, init);
   } catch (error) {
-    // ignore parse errors, fallback to defaults
+    if (error instanceof ApiClientError) {
+      throw {
+        error: { code: error.code, message: error.message },
+        status: error.status,
+      } satisfies ApiError;
+    }
+    throw error;
   }
-
-  return {
-    error: {
-      code,
-      message,
-    },
-    status: response.status,
-  };
 }

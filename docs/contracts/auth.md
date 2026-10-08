@@ -26,18 +26,18 @@ Content-Type: application/json
 ```json
 {
   "data": {
-    "user": {
-      "id": "uuid-here",
-      "name": "John Doe",
-      "email": "john@example.com",
-      "createdAt": "2025-12-07T10:00:00Z"
-    },
-    "accessToken": "eyJhbGc..."
+    "id": "uuid-here",
+    "name": "John Doe",
+    "email": "john@example.com",
+    "emailVerified": false,
+    "createdAt": "2025-12-07T10:00:00Z"
   }
 }
 ```
 
-**Set-Cookie:** `refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth`
+Registration returns only the user: no `accessToken` and no `Set-Cookie` refresh cookie. Clients must call `POST /auth/login` next to obtain tokens.
+
+The frontend (`authApi.register`) does this automatically: it logs in with the same credentials right after a successful registration. If that login fails, it throws `ApiClientError` with code `REGISTERED_LOGIN_FAILED` (the account exists), and the register page redirects to `/login?registered=1`.
 
 ---
 

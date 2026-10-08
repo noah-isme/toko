@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -69,6 +70,8 @@ beforeEach(() => {
 });
 
 import CheckoutReviewPage from '@/app/(storefront)/checkout/review/page';
+import { server } from '@/mocks/server';
+import { apiPath } from '@/mocks/utils';
 
 describe('CheckoutReviewPage', () => {
   it('creates a payment intent and redirects after successful status update', async () => {
@@ -108,4 +111,68 @@ describe('CheckoutReviewPage', () => {
       { timeout: 10000 },
     );
   }, 15000);
+  it('shows the refund notice and stops polling when the status is REFUND_PENDING', async () => {
+    let statusCalls = 0;
+    server.use(
+      http.get(apiPath('/payments/:orderId/status'), () => {
+        statusCalls += 1;
+        return HttpResponse.json({ data: { status: 'REFUND_PENDING' } });
+      }),
+    );
+    const queryClient = createQueryClient();
+
+    function Wrapper({ children }: { children: React.ReactNode }) {
+      return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    }
+
+    render(<CheckoutReviewPage />, { wrapper: Wrapper });
+
+    expect(
+      await screen.findByText(
+        /Pembayaran diterima untuk pesanan yang sudah dibatalkan; dana akan dikembalikan/i,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Pembayaran Berhasil/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Silakan coba lagi/i)).not.toBeInTheDocument();
+    expect(pushMock).not.toHaveBeenCalled();
+
+    const callsAtNotice = statusCalls;
+    expect(callsAtNotice).toBe(1);
+    // Longer than the 4 s polling interval.
+    await new Promise((resolve) => setTimeout(resolve, 4500));
+    expect(statusCalls).toBe(callsAtNotice);
+  }, 15000);
+
+  it('shows an inline message with a cart link when the intent answers 409 RESERVATION_EXPIRED', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.post(apiPath('/payments/intent'), () =>
+        HttpResponse.json(
+          { error: { code: 'RESERVATION_EXPIRED', message: 'stock reservation expired' } },
+          { status: 409 },
+        ),
+      ),
+    );
+    const queryClient = createQueryClient();
+
+    function Wrapper({ children }: { children: React.ReactNode }) {
+      return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    }
+
+    render(<CheckoutReviewPage />, { wrapper: Wrapper });
+
+    await user.click(await screen.findByRole('button', { name: /bayar sekarang/i }));
+
+    const alert = await screen.findByText(
+      'Stok untuk pesanan ini sudah tidak dipesan. Silakan pesan ulang dari keranjang.',
+    );
+    expect(alert).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /kembali ke keranjang/i })).toHaveAttribute(
+      'href',
+      '/cart',
+    );
+    expect(
+      screen.queryByRole('button', { name: /coba lagi|retry|ulangi/i }),
+    ).not.toBeInTheDocument();
+  });
 });

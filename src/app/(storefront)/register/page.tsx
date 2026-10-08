@@ -45,6 +45,10 @@ export default function RegisterPage() {
       await registerUser(registerData);
       router.push('/');
     } catch (error) {
+      if ((error as { code?: string } | null)?.code === 'REGISTERED_LOGIN_FAILED') {
+        router.push('/login?registered=1');
+        return;
+      }
       const message = getErrorMessage(error);
       setError('root', { message });
     }

@@ -774,14 +774,11 @@ function handleRoute(
   if (path === 'auth/register' && method === 'POST') {
     return {
       data: {
-        user: {
-          id: 'user-123',
-          name: body?.name || 'John Doe',
-          email: body?.email || 'john.doe@example.com',
-          emailVerified: false,
-          createdAt: new Date().toISOString(),
-        },
-        accessToken: 'mock-access-token-12345',
+        id: 'user-123',
+        name: body?.name || 'John Doe',
+        email: body?.email || 'john.doe@example.com',
+        emailVerified: false,
+        createdAt: new Date().toISOString(),
       },
     };
   }
@@ -885,11 +882,21 @@ function handleRoute(
   return null;
 }
 
-function jsonResponse(result: any, sessionId: string, isNewSession: boolean) {
+function jsonResponse(
+  result: any,
+  sessionId: string,
+  isNewSession: boolean,
+  req?: NextRequest,
+  path?: string,
+) {
   const response = buildResponse(result);
   response.headers.set('Cache-Control', 'private, no-store, max-age=0, must-revalidate');
   if (isNewSession) {
     response.cookies.set(MOCK_SESSION_COOKIE, sessionId, { path: '/', httpOnly: false });
+  }
+  // Seeds the double-submit CSRF cookie for apiClient.ensureCsrfToken, mirroring src/mocks/handlers.ts GET /categories.
+  if (req && path === 'categories' && !req.cookies.get('X-CSRF-Token')) {
+    response.cookies.set('X-CSRF-Token', 'mock-csrf-token', { path: '/', httpOnly: false });
   }
   return response;
 }
@@ -946,7 +953,7 @@ async function handle(
   const { sessionId, isNewSession } = resolveSession(req);
   const body = method === 'POST' || method === 'PATCH' ? await readJsonBody(req) : null;
   const result = handleRoute(path, method, body, sessionId, req.nextUrl.searchParams, req);
-  return jsonResponse(result, sessionId, isNewSession);
+  return jsonResponse(result, sessionId, isNewSession, req, path);
 }
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ path?: string[] }> }) {

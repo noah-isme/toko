@@ -116,7 +116,7 @@ export const paymentHandlers = [
 
     if (
       forcedStatus &&
-      ['PENDING', 'PAID', 'FAILED', 'EXPIRED', 'REFUNDED'].includes(forcedStatus)
+      ['PENDING', 'PAID', 'FAILED', 'EXPIRED', 'REFUNDED', 'REFUND_PENDING'].includes(forcedStatus)
     ) {
       const status = forcedStatus as z.infer<typeof PaymentStatusSchema>['status'];
       statusAttempts.set(orderId, { checks: 1, status });

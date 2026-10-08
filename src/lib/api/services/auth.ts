@@ -1,7 +1,7 @@
 /**
  * Authentication API Service
  */
-import { apiClient, setAccessToken } from '../apiClient';
+import { ApiClientError, apiClient, setAccessToken } from '../apiClient';
 import type {
   ApiResponse,
   RegisterRequest,
@@ -20,15 +20,30 @@ import type {
 
 export const authApi = {
   /**
-   * Register a new user
+   * Register a new user.
+   *
+   * The API answers 201 `{ data: User }` with no tokens, so we log in right
+   * after. If that follow-up login fails the account still exists; callers get
+   * a `REGISTERED_LOGIN_FAILED` error and should send the user to /login.
    */
   async register(data: RegisterRequest): Promise<AuthResponse> {
-    const response = await apiClient<ApiResponse<AuthResponse>>('/auth/register', {
+    await apiClient<ApiResponse<User>>('/auth/register', {
       method: 'POST',
       body: JSON.stringify(data),
     });
-    setAccessToken(response.data.accessToken);
-    return response.data;
+    try {
+      return await this.login({ email: data.email, password: data.password });
+    } catch (cause) {
+      const status = cause instanceof ApiClientError ? cause.status : 0;
+      const error = new ApiClientError(
+        'Akun berhasil dibuat, silakan masuk.',
+        'REGISTERED_LOGIN_FAILED',
+        status,
+        { email: data.email },
+      );
+      (error as Error & { cause?: unknown }).cause = cause;
+      throw error;
+    }
   },
 
   /**

@@ -26,6 +26,15 @@ const PaymentStatusResponseSchema = z.object({
   data: PaymentStatusSchema,
 });
 
+export const PAYMENT_INTENT_CONFLICT_MESSAGES: Record<string, string> = {
+  RESERVATION_EXPIRED:
+    'Stok untuk pesanan ini sudah tidak dipesan. Silakan pesan ulang dari keranjang.',
+  ORDER_NOT_PAYABLE: 'Pesanan ini tidak dapat dibayar lagi.',
+};
+
+const isAuthFailure = (error: ApiError | null | undefined) =>
+  error?.status === 401 || error?.status === 403;
+
 const paymentIntentStateKey = ['payment', 'intent'] as const;
 
 type PaymentIntentCacheState =
@@ -112,14 +121,17 @@ export function useCreatePaymentIntentMutation() {
         queryClient.removeQueries({ queryKey: paymentIntentStateKey, exact: true });
       }
 
+      const conflictMessage =
+        error?.status === 409 ? PAYMENT_INTENT_CONFLICT_MESSAGES[error.error?.code] : undefined;
+
       pushToast({
         id: `payment-intent-error-${variables.orderId}`,
         eventKey: `payment-intent-error-${variables.orderId}`,
         title: 'Gagal membuat pembayaran',
-        description: normalizeError(error),
+        description: conflictMessage ?? normalizeError(error),
         variant: 'destructive',
         action:
-          retryHandlerRef.current && variables ? (
+          !conflictMessage && retryHandlerRef.current && variables ? (
             <RetryToastAction
               onRetry={() => {
                 retryHandlerRef.current?.(variables);
@@ -153,7 +165,9 @@ export function usePaymentStatusQuery(orderId: string, options: PaymentStatusQue
   return useQuery<PaymentStatus, ApiError>({
     queryKey: queryKeys.paymentStatus(orderId),
     enabled,
-    refetchInterval: 4000,
+    // A dead session would otherwise trigger a refresh attempt on every poll.
+    retry: (failureCount, error) => !isAuthFailure(error) && failureCount < 3,
+    refetchInterval: (query) => (isAuthFailure(query.state.error) ? false : 4000),
     queryFn: async () => {
       const validatedOrderId = paymentStatusInputSchema.parse(orderId);
       const response = await fetchWithCreds(
