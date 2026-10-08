@@ -138,6 +138,42 @@ function paidOrders(sessionId: string) {
   return orders;
 }
 
+// Admin refund-needed payments (GET /admin/payments/refund-needed). A fixed
+// fixture; rows drained with mark-refunded are hidden per mock session so
+// parallel Playwright workers do not affect each other.
+const refundNeededPayments = [
+  {
+    id: 'a1f3c2d4-0000-4000-8000-000000000001',
+    orderId: 'b2e4d3c5-0000-4000-8000-000000000001',
+    orderNumber: 'ORD-20261001-0001',
+    provider: 'midtrans',
+    amount: 249000,
+    orderStatus: 'cancelled',
+    paidAt: '2026-10-01T08:30:00Z',
+    customerEmail: 'budi@example.com',
+  },
+  {
+    id: 'a1f3c2d4-0000-4000-8000-000000000002',
+    orderId: 'b2e4d3c5-0000-4000-8000-000000000002',
+    orderNumber: 'ORD-20261002-0002',
+    provider: 'xendit',
+    amount: 1500000,
+    orderStatus: 'pending_payment',
+    paidAt: '2026-10-02T10:15:00Z',
+    customerEmail: 'siti@example.com',
+  },
+];
+const refundedPaymentsBySession = new Map<string, Set<string>>();
+
+function refundedPayments(sessionId: string) {
+  let refunded = refundedPaymentsBySession.get(sessionId);
+  if (!refunded) {
+    refunded = new Set<string>();
+    refundedPaymentsBySession.set(sessionId, refunded);
+  }
+  return refunded;
+}
+
 function handleRoute(
   path: string,
   method: string,
@@ -153,6 +189,33 @@ function handleRoute(
         status: paidOrders(sessionId).has(orderId) ? 'PAID' : 'PENDING',
       },
     };
+  }
+
+  if (path === 'admin/payments/refund-needed' && method === 'GET') {
+    const refunded = refundedPayments(sessionId);
+    const rows = refundNeededPayments.filter((payment) => !refunded.has(payment.id));
+    const page = Math.max(1, Number(searchParams?.get('page')) || 1);
+    const perPage = Math.max(1, Number(searchParams?.get('limit')) || 20);
+    const start = (page - 1) * perPage;
+    return {
+      data: rows.slice(start, start + perPage),
+      pagination: { page, perPage, totalItems: rows.length },
+    };
+  }
+
+  const markRefundedMatch = path.match(/^admin\/payments\/([^/]+)\/mark-refunded$/);
+  if (markRefundedMatch && method === 'POST') {
+    const id = decodeURIComponent(markRefundedMatch[1]);
+    const refunded = refundedPayments(sessionId);
+    const payment = refundNeededPayments.find((entry) => entry.id === id);
+    if (!payment || refunded.has(id)) {
+      return {
+        status: 409,
+        error: { code: 'NOT_REFUNDABLE', message: 'payment is not in the refund-needed set' },
+      };
+    }
+    refunded.add(id);
+    return { data: { id: payment.id, orderId: payment.orderId, status: 'refunded' } };
   }
 
   if (path === 'products' && method === 'GET') {

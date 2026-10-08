@@ -17,6 +17,7 @@ import {
   type AdminOrderStatus,
   type AdminProductInput,
   type AdminProductListParams,
+  type AdminRefundNeededListParams,
   type AdminTaxonomyInput,
   type AdminVoucherInput,
   type AdminVoucherListParams,
@@ -228,6 +229,29 @@ export function useCreateAdminShipment() {
     onSuccess: (_result, { orderId }) => {
       void queryClient.invalidateQueries({ queryKey: ['admin', 'orders'] });
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.order(orderId) });
+    },
+  });
+}
+
+// ============================================================================
+// Payments needing refund
+// ============================================================================
+
+export function useAdminRefundNeededPayments(params: AdminRefundNeededListParams = {}) {
+  return useQuery({
+    queryKey: queryKeys.admin.refundNeeded(params),
+    queryFn: () => adminApi.getRefundNeededPayments(params),
+    staleTime: STALE_TIME,
+  });
+}
+
+export function useMarkPaymentRefunded() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => adminApi.markPaymentRefunded(id),
+    // Invalidate on error too: a 409 means the row left the set elsewhere.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'payments', 'refund-needed'] });
     },
   });
 }

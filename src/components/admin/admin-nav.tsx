@@ -8,6 +8,7 @@
 'use client';
 
 import {
+  Banknote,
   BarChart3,
   Boxes,
   ClipboardList,
@@ -48,6 +49,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/admin/vouchers', label: 'Vouchers', icon: Ticket },
   { href: '/admin/flash-sales', label: 'Flash Sales', icon: Zap },
   { href: '/admin/returns', label: 'Returns', icon: RotateCcw },
+  { href: '/admin/refunds', label: 'Refunds', icon: Banknote },
   { href: '/admin/support', label: 'Support', icon: MessageCircle },
   { href: '/admin/analytics', label: 'Analytics', icon: BarChart3 },
   { href: '/admin/webhooks', label: 'Webhooks', icon: Webhook },

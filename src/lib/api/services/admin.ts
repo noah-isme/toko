@@ -207,6 +207,44 @@ export interface ShipmentData {
 }
 
 // ============================================================================
+// Payments needing refund
+// ============================================================================
+
+/**
+ * Lowercase order status of a refund-needed payment's order. The backend only
+ * lists orders outside the paid lineage (`PAID`..`DELIVERED`).
+ */
+export type AdminRefundOrderStatus = 'pending_payment' | 'cancelled';
+
+/**
+ * Latest payment of an order that is `PAID` while the order is not payable any
+ * more (`GET /admin/payments/refund-needed`). Mirrors the generated
+ * `AdminRefundNeededPayment` schema; `conformance.ts` pins the two together.
+ */
+export interface AdminRefundNeededPayment {
+  id: string;
+  orderId: string;
+  orderNumber?: string;
+  provider: string;
+  amount: number;
+  orderStatus: AdminRefundOrderStatus;
+  paidAt: string;
+  customerEmail?: string;
+}
+
+export interface AdminRefundNeededListParams {
+  page?: number;
+  limit?: number;
+}
+
+/** Body of `POST /admin/payments/{id}/mark-refunded` on success. */
+export interface AdminMarkRefundedResult {
+  id: string;
+  orderId: string;
+  status: 'refunded';
+}
+
+// ============================================================================
 // Flash Sales
 // ============================================================================
 
@@ -650,6 +688,30 @@ export const adminApi = {
       body: JSON.stringify(data),
       requiresAuth: true,
     });
+  },
+
+  // ============ Payments needing refund ============
+
+  async getRefundNeededPayments(
+    params: AdminRefundNeededListParams = {},
+  ): Promise<PaginatedResponse<AdminRefundNeededPayment>> {
+    return apiClient<PaginatedResponse<AdminRefundNeededPayment>>(
+      `/admin/payments/refund-needed${buildQuery(params)}`,
+      { requiresAuth: true },
+    );
+  },
+
+  /**
+   * Manual ops action: flips a refund-needed payment to `REFUNDED`. No provider
+   * refund is triggered. `409 NOT_REFUNDABLE` when the payment is no longer in
+   * the refund-needed set.
+   */
+  async markPaymentRefunded(id: string): Promise<AdminMarkRefundedResult> {
+    const response = await apiClient<ApiResponse<AdminMarkRefundedResult>>(
+      `/admin/payments/${id}/mark-refunded`,
+      { method: 'POST', requiresAuth: true },
+    );
+    return response.data;
   },
 
   // ============ Vouchers ============

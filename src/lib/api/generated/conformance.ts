@@ -18,6 +18,7 @@
  */
 import type { components, paths } from './schema';
 
+import type { AdminMarkRefundedResult, AdminRefundNeededPayment } from '@/lib/api/services/admin';
 import type {
   ApiAddressResponse,
   ApiProduct,
@@ -93,6 +94,29 @@ type _CartItemMatches = Expect<IsExactly<Required<Wire['CartItem']>, Required<Ca
 type _AddressSatisfiesClient = Expect<
   IsAssignable<Wire['Address'], Omit<ApiAddressResponse, 'createdAt' | 'updatedAt'>>
 >;
+
+// ---------------------------------------------------------------------------
+// Admin: payments needing refund
+//
+// The /admin/refunds page renders the list item and the mark-refunded result
+// straight from the wire, so pin the hand-written types to the generated
+// response shapes in both directions (field names, optionality and the
+// lowercase orderStatus union).
+// ---------------------------------------------------------------------------
+type _RefundNeededItem = NonNullable<
+  paths['/api/v1/admin/payments/refund-needed']['get']['responses']['200']['content']['application/json']['data']
+>[number];
+type _RefundNeededItemIsSchema = Expect<
+  IsExactly<_RefundNeededItem, Wire['AdminRefundNeededPayment']>
+>;
+type _RefundNeededMatches = Expect<IsExactly<_RefundNeededItem, AdminRefundNeededPayment>>;
+type _RefundNeededKeysMatch = Expect<
+  IsExactly<Required<_RefundNeededItem>, Required<AdminRefundNeededPayment>>
+>;
+type _MarkRefundedData = NonNullable<
+  paths['/api/v1/admin/payments/{id}/mark-refunded']['post']['responses']['200']['content']['application/json']['data']
+>;
+type _MarkRefundedMatches = Expect<IsExactly<_MarkRefundedData, AdminMarkRefundedResult>>;
 
 // A named export keeps this a module rather than a global script, and gives the
 // file a reason to be imported by the type-only barrel below.
