@@ -11,6 +11,8 @@ const eslintConfig = [
       'coverage/**',
       'playwright-report/**',
       'test-results/**',
+      // Custom Next distDirs (NEXT_DIST_DIR), e.g. scripts/ci/real-api-e2e.sh.
+      '.next-*/**',
       // Generated from openapi.yaml by `pnpm api:generate`.
       'src/lib/api/generated/schema.d.ts',
       // Route groups with parentheses cause issues with typescript-eslint
