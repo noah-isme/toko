@@ -173,6 +173,16 @@ function CheckoutReviewContent() {
         setPaymentIntent(result);
       } catch (error) {
         const apiError = error as ApiError;
+        const code = apiError?.status === 409 ? apiError.error?.code : undefined;
+        if (code === 'IDEMPOTENT_REPLAY') {
+          return;
+        }
+        if (code === 'INTENT_IN_PROGRESS') {
+          setPaymentError(
+            'Pembayaran untuk pesanan ini sedang diproses. Mohon tunggu beberapa detik, lalu coba lagi.',
+          );
+          return;
+        }
         setPaymentIntent(null);
         const conflictMessage =
           apiError?.status === 409 ? PAYMENT_INTENT_CONFLICT_MESSAGES[apiError.error?.code] : null;

@@ -175,4 +175,50 @@ describe('CheckoutReviewPage', () => {
       screen.queryByRole('button', { name: /coba lagi|retry|ulangi/i }),
     ).not.toBeInTheDocument();
   });
+
+  it('keeps the intent panel when a second click is answered 409 IDEMPOTENT_REPLAY', async () => {
+    const user = userEvent.setup();
+    let calls = 0;
+    server.use(
+      http.post(apiPath('/payments/intent'), () => {
+        calls += 1;
+        if (calls === 1) {
+          return HttpResponse.json({
+            data: {
+              provider: 'midtrans',
+              token: 'first-intent-token',
+              redirectUrl: 'https://mock.pay/redirect/first',
+              expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+            },
+          });
+        }
+        return HttpResponse.json(
+          { error: { code: 'IDEMPOTENT_REPLAY', message: 'replay' } },
+          { status: 409 },
+        );
+      }),
+    );
+    const queryClient = createQueryClient();
+
+    function Wrapper({ children }: { children: React.ReactNode }) {
+      return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    }
+
+    render(<CheckoutReviewPage />, { wrapper: Wrapper });
+
+    const payButton = await screen.findByRole('button', { name: /bayar sekarang/i });
+    await user.click(payButton);
+    expect(await screen.findByText(/first-intent-token/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /bayar sekarang/i }));
+    await waitFor(() => {
+      expect(calls).toBe(2);
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /bayar sekarang/i })).toBeEnabled();
+    });
+
+    expect(screen.getByText(/first-intent-token/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /lanjut ke pembayaran/i })).toBeInTheDocument();
+  });
 });

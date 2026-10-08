@@ -32,6 +32,30 @@ export const PAYMENT_INTENT_CONFLICT_MESSAGES: Record<string, string> = {
   ORDER_NOT_PAYABLE: 'Pesanan ini tidak dapat dibayar lagi.',
 };
 
+// 409s that mean "an intent for this order is already being or has been created":
+// the user must not see a failure, and a good intent may already be cached.
+export const SILENT_INTENT_CODES = ['IDEMPOTENT_REPLAY', 'INTENT_IN_PROGRESS'];
+
+function newAttemptId(): string {
+  const c = globalThis.crypto;
+  if (c && typeof c.randomUUID === 'function') {
+    return c.randomUUID();
+  }
+  // Non-secure contexts (e.g. http:// LAN testing) expose no randomUUID.
+  const bytes = new Uint8Array(16);
+  if (c && typeof c.getRandomValues === 'function') {
+    c.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 const isAuthFailure = (error: ApiError | null | undefined) =>
   error?.status === 401 || error?.status === 403;
 
@@ -52,6 +76,7 @@ export function useCreatePaymentIntentMutation() {
   const queryClient = useQueryClient();
   const { toast: pushToast, dismiss } = useToast();
   const retryHandlerRef = useRef<RetryHandler>(undefined);
+  const attemptKeys = useRef(new Map<string, string>());
 
   const registerRetryHandler = useCallback((handler?: (variables: PaymentCreateBody) => void) => {
     retryHandlerRef.current = handler;
@@ -65,8 +90,14 @@ export function useCreatePaymentIntentMutation() {
   >({
     mutationFn: async (input) => {
       const payload = PaymentCreateBodySchema.parse(input);
+      let key = attemptKeys.current.get(payload.orderId);
+      if (!key) {
+        key = `payment-intent:${payload.orderId}:${newAttemptId()}`;
+        attemptKeys.current.set(payload.orderId, key);
+      }
       const response = await fetchWithCreds('/payments/intent', {
         method: 'POST',
+        headers: { 'Idempotency-Key': key },
         body: payload,
         schema: PaymentIntentResponseSchema,
       });
@@ -111,6 +142,31 @@ export function useCreatePaymentIntentMutation() {
       });
     },
     onError: (error, variables, context) => {
+      const code = error?.status === 409 ? error.error?.code : undefined;
+      if (code && SILENT_INTENT_CODES.includes(code)) {
+        // Keep any cached intent: another request may have produced a good one.
+        // Only undo our own 'processing' marker.
+        const current = queryClient.getQueryData<PaymentIntentCacheState>(paymentIntentStateKey);
+        if (current?.status === 'processing' && context?.previousState) {
+          queryClient.setQueryData(paymentIntentStateKey, context.previousState);
+        }
+        if (code === 'INTENT_IN_PROGRESS') {
+          // Same id as the processing toast: replaces it and carries a finite duration.
+          pushToast({
+            id: context?.toastId ?? `payment-intent-progress-${variables.orderId}`,
+            eventKey: `payment-intent-progress-${variables.orderId}`,
+            title: 'Pembayaran sedang diproses',
+            description:
+              'Pembayaran untuk pesanan ini sedang diproses. Mohon tunggu beberapa detik.',
+          });
+        } else if (context?.toastId) {
+          // The first request's onSuccess/onError dismisses this id only if it is still in
+          // flight; if it already settled, nothing else would clear our Infinity toast.
+          dismiss(context.toastId);
+        }
+        return;
+      }
+
       if (context?.toastId) {
         dismiss(context.toastId);
       }
@@ -141,7 +197,8 @@ export function useCreatePaymentIntentMutation() {
           ) : undefined,
       });
     },
-    onSettled: () => {
+    onSettled: (_data, _error, variables) => {
+      attemptKeys.current.delete(variables.orderId);
       void queryClient.invalidateQueries({ queryKey: paymentIntentStateKey });
     },
   });
