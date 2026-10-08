@@ -2257,7 +2257,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Optional client-generated key (for example `payment-intent:<orderId>:<uuid>`). The same key while the first request is still in flight, or after it succeeded (status < 400), returns `409 IDEMPOTENT_REPLAY`. A non-2xx response releases the key so a retry with the same key reaches the handler again. The key is kept for `IDEMPOTENCY_TTL_SEC` (default 600 s). If the idempotency store (Redis) is unavailable the request is served without idempotency rather than failing. On `POST /checkout`, a commit that succeeded server-side but was reported to the client as an error (connection drop or post-commit failure) releases the key, so a retry may create a second order, exactly as a retry without a key does. */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -2274,6 +2277,7 @@ export interface paths {
                         };
                     };
                 };
+                409: components["responses"]["IdempotentReplay"];
             };
         };
         delete?: never;
@@ -2348,7 +2352,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Optional client-generated key (for example `payment-intent:<orderId>:<uuid>`). The same key while the first request is still in flight, or after it succeeded (status < 400), returns `409 IDEMPOTENT_REPLAY`. A non-2xx response releases the key so a retry with the same key reaches the handler again. The key is kept for `IDEMPOTENCY_TTL_SEC` (default 600 s). If the idempotency store (Redis) is unavailable the request is served without idempotency rather than failing. On `POST /checkout`, a commit that succeeded server-side but was reported to the client as an error (connection drop or post-commit failure) releases the key, so a retry may create a second order, exactly as a retry without a key does. */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
                 path: {
                     id: string;
                 };
@@ -2380,6 +2387,7 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
+                409: components["responses"]["IdempotentReplay"];
             };
         };
         delete?: never;
@@ -2405,7 +2413,10 @@ export interface paths {
         delete: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Optional client-generated key (for example `payment-intent:<orderId>:<uuid>`). The same key while the first request is still in flight, or after it succeeded (status < 400), returns `409 IDEMPOTENT_REPLAY`. A non-2xx response releases the key so a retry with the same key reaches the handler again. The key is kept for `IDEMPOTENCY_TTL_SEC` (default 600 s). If the idempotency store (Redis) is unavailable the request is served without idempotency rather than failing. On `POST /checkout`, a commit that succeeded server-side but was reported to the client as an error (connection drop or post-commit failure) releases the key, so a retry may create a second order, exactly as a retry without a key does. */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
                 path: {
                     id: string;
                     itemId: string;
@@ -2434,6 +2445,7 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
+                409: components["responses"]["IdempotentReplay"];
             };
         };
         options?: never;
@@ -2442,7 +2454,10 @@ export interface paths {
         patch: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Optional client-generated key (for example `payment-intent:<orderId>:<uuid>`). The same key while the first request is still in flight, or after it succeeded (status < 400), returns `409 IDEMPOTENT_REPLAY`. A non-2xx response releases the key so a retry with the same key reaches the handler again. The key is kept for `IDEMPOTENCY_TTL_SEC` (default 600 s). If the idempotency store (Redis) is unavailable the request is served without idempotency rather than failing. On `POST /checkout`, a commit that succeeded server-side but was reported to the client as an error (connection drop or post-commit failure) releases the key, so a retry may create a second order, exactly as a retry without a key does. */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
                 path: {
                     id: string;
                     itemId: string;
@@ -2466,6 +2481,7 @@ export interface paths {
                         };
                     };
                 };
+                409: components["responses"]["IdempotentReplay"];
             };
         };
         trace?: never;
@@ -2483,12 +2499,26 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Optional client-generated key (for example `payment-intent:<orderId>:<uuid>`). The same key while the first request is still in flight, or after it succeeded (status < 400), returns `409 IDEMPOTENT_REPLAY`. A non-2xx response releases the key so a retry with the same key reaches the handler again. The key is kept for `IDEMPOTENCY_TTL_SEC` (default 600 s). If the idempotency store (Redis) is unavailable the request is served without idempotency rather than failing. On `POST /checkout`, a commit that succeeded server-side but was reported to the client as an error (connection drop or post-commit failure) releases the key, so a retry may create a second order, exactly as a retry without a key does. */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
             requestBody?: never;
-            responses: never;
+            responses: {
+                /** @description Unknown code (`VOUCHER_INVALID`), or other invalid input such as an expired, exhausted or inapplicable voucher (`BAD_REQUEST`) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                409: components["responses"]["IdempotentReplay"];
+            };
         };
         delete?: never;
         options?: never;
@@ -2510,12 +2540,17 @@ export interface paths {
         delete: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Optional client-generated key (for example `payment-intent:<orderId>:<uuid>`). The same key while the first request is still in flight, or after it succeeded (status < 400), returns `409 IDEMPOTENT_REPLAY`. A non-2xx response releases the key so a retry with the same key reaches the handler again. The key is kept for `IDEMPOTENCY_TTL_SEC` (default 600 s). If the idempotency store (Redis) is unavailable the request is served without idempotency rather than failing. On `POST /checkout`, a commit that succeeded server-side but was reported to the client as an error (connection drop or post-commit failure) releases the key, so a retry may create a second order, exactly as a retry without a key does. */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
             requestBody?: never;
-            responses: never;
+            responses: {
+                409: components["responses"]["IdempotentReplay"];
+            };
         };
         options?: never;
         head?: never;
@@ -2535,12 +2570,17 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Optional client-generated key (for example `payment-intent:<orderId>:<uuid>`). The same key while the first request is still in flight, or after it succeeded (status < 400), returns `409 IDEMPOTENT_REPLAY`. A non-2xx response releases the key so a retry with the same key reaches the handler again. The key is kept for `IDEMPOTENCY_TTL_SEC` (default 600 s). If the idempotency store (Redis) is unavailable the request is served without idempotency rather than failing. On `POST /checkout`, a commit that succeeded server-side but was reported to the client as an error (connection drop or post-commit failure) releases the key, so a retry may create a second order, exactly as a retry without a key does. */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
             requestBody?: never;
-            responses: never;
+            responses: {
+                409: components["responses"]["IdempotentReplay"];
+            };
         };
         delete?: never;
         options?: never;
@@ -2561,12 +2601,17 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Optional client-generated key (for example `payment-intent:<orderId>:<uuid>`). The same key while the first request is still in flight, or after it succeeded (status < 400), returns `409 IDEMPOTENT_REPLAY`. A non-2xx response releases the key so a retry with the same key reaches the handler again. The key is kept for `IDEMPOTENCY_TTL_SEC` (default 600 s). If the idempotency store (Redis) is unavailable the request is served without idempotency rather than failing. On `POST /checkout`, a commit that succeeded server-side but was reported to the client as an error (connection drop or post-commit failure) releases the key, so a retry may create a second order, exactly as a retry without a key does. */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
             requestBody?: never;
-            responses: never;
+            responses: {
+                409: components["responses"]["IdempotentReplay"];
+            };
         };
         delete?: never;
         options?: never;
@@ -2587,12 +2632,17 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Optional client-generated key (for example `payment-intent:<orderId>:<uuid>`). The same key while the first request is still in flight, or after it succeeded (status < 400), returns `409 IDEMPOTENT_REPLAY`. A non-2xx response releases the key so a retry with the same key reaches the handler again. The key is kept for `IDEMPOTENCY_TTL_SEC` (default 600 s). If the idempotency store (Redis) is unavailable the request is served without idempotency rather than failing. On `POST /checkout`, a commit that succeeded server-side but was reported to the client as an error (connection drop or post-commit failure) releases the key, so a retry may create a second order, exactly as a retry without a key does. */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
             requestBody?: never;
-            responses: never;
+            responses: {
+                409: components["responses"]["IdempotentReplay"];
+            };
         };
         delete?: never;
         options?: never;
@@ -2618,7 +2668,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Optional client-generated key (for example `payment-intent:<orderId>:<uuid>`). The same key while the first request is still in flight, or after it succeeded (status < 400), returns `409 IDEMPOTENT_REPLAY`. A non-2xx response releases the key so a retry with the same key reaches the handler again. The key is kept for `IDEMPOTENCY_TTL_SEC` (default 600 s). If the idempotency store (Redis) is unavailable the request is served without idempotency rather than failing. On `POST /checkout`, a commit that succeeded server-side but was reported to the client as an error (connection drop or post-commit failure) releases the key, so a retry may create a second order, exactly as a retry without a key does. */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -2653,6 +2706,7 @@ export interface paths {
                     };
                     content?: never;
                 };
+                409: components["responses"]["IdempotentReplay"];
                 /** @description Address not found, cart empty, or tenant missing */
                 500: {
                     headers: {
@@ -2681,7 +2735,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Optional client-generated key (for example `payment-intent:<orderId>:<uuid>`). The same key while the first request is still in flight, or after it succeeded (status < 400), returns `409 IDEMPOTENT_REPLAY`. A non-2xx response releases the key so a retry with the same key reaches the handler again. The key is kept for `IDEMPOTENCY_TTL_SEC` (default 600 s). If the idempotency store (Redis) is unavailable the request is served without idempotency rather than failing. On `POST /checkout`, a commit that succeeded server-side but was reported to the client as an error (connection drop or post-commit failure) releases the key, so a retry may create a second order, exactly as a retry without a key does. */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -2712,6 +2769,7 @@ export interface paths {
                     };
                     content?: never;
                 };
+                409: components["responses"]["IdempotentReplay"];
             };
         };
         delete?: never;
@@ -2892,7 +2950,7 @@ export interface paths {
         put?: never;
         /**
          * Create shipment for order
-         * @description Registers courier and tracking data for an order.
+         * @description Registers courier and tracking data for an order of the admin's tenant (another tenant's order is 404, nothing is written) and moves a PAID order to PACKED.
          */
         post: {
             parameters: {
@@ -2942,7 +3000,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Order not found */
+                /** @description Order not found (or it belongs to another tenant) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -2986,7 +3044,9 @@ export interface paths {
         head?: never;
         /**
          * Update order status (admin restricted)
-         * @description Advances the order status using state-machine validation.
+         * @description Advances the order status using state-machine validation. The order must belong to the admin's tenant (another tenant's order is 404, nothing is written).
+         *     PENDING_PAYMENT -> CANCELLED also releases still-RESERVED inventory reservations (stock returned), releases flash-sale quota and expires PENDING payments in one transaction; if the order left PENDING_PAYMENT concurrently the response is 409 ORDER_STATUS_CHANGED and nothing is written.
+         *     PAID -> CANCELLED only changes the status (committed stock is not restocked; refund and restock are manual). Every cancellation emits order.canceled (source "admin") after commit.
          */
         patch: {
             parameters: {
@@ -3032,14 +3092,14 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Order not found */
+                /** @description Order not found (or it belongs to another tenant) */
                 404: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Invalid state transition */
+                /** @description Invalid state transition (INVALID_STATE) or the order left PENDING_PAYMENT during cancellation (ORDER_STATUS_CHANGED) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -4455,11 +4515,17 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create or reuse a payment intent */
+        /**
+         * Create or reuse a payment intent
+         * @description Intent creation is serialised per order with a Redis lock (`lock:payment-intent:<tenant>:<orderId>`): concurrent calls for the same order wait for the first one and then reuse its `PENDING` intent instead of creating a second one. If the lock store (Redis) is unavailable the call proceeds without the lock (fail open, the behaviour before the lock existed); this is logged and counted in `toko_lock_fail_open_total{scope="payment_intent"}`.
+         */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Optional client-generated key (for example `payment-intent:<orderId>:<uuid>`). The same key while the first request is still in flight, or after it succeeded (status < 400), returns `409 IDEMPOTENT_REPLAY`. A non-2xx response releases the key so a retry with the same key reaches the handler again. The key is kept for `IDEMPOTENCY_TTL_SEC` (default 600 s). If the idempotency store (Redis) is unavailable the request is served without idempotency rather than failing. On `POST /checkout`, a commit that succeeded server-side but was reported to the client as an error (connection drop or post-commit failure) releases the key, so a retry may create a second order, exactly as a retry without a key does. */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -4501,7 +4567,10 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description The order cannot take a payment. `RESERVATION_EXPIRED`: the stock reservation has expired; stock is released and the order is cancelled. `ORDER_NOT_PAYABLE`: the order is not `PENDING_PAYMENT` (or is already paid). */
+                /**
+                 * @description The order cannot take a payment now. `RESERVATION_EXPIRED`: the stock reservation has expired; stock is released and the order is cancelled. `ORDER_NOT_PAYABLE`: the order is not `PENDING_PAYMENT` (or is already paid). `INTENT_IN_PROGRESS`: another request is creating the intent for this order and did not finish within about 20 seconds; retry after a few seconds (the retry reuses the intent that request created).
+                 *     `IDEMPOTENT_REPLAY`: a request with the same `Idempotency-Key` is still in flight or already succeeded (see the `Idempotency-Key` parameter).
+                 */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -4616,11 +4685,15 @@ export interface paths {
         /**
          * Shipping webhook receiver (idempotent)
          * @description Courier callback that appends a shipment event and updates shipment status. Payload may be sent as JSON or query parameters. Idempotent via Redis replay protection.
+         *     Authenticated by the shared secret SHIPPING_WEBHOOK_SECRET in the X-Webhook-Secret header, checked before replay protection. When the secret is not configured, requests are accepted only with APP_ENV=development (logged as a warning) and rejected with 401 in every other environment.
          */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Shared courier secret (SHIPPING_WEBHOOK_SECRET). Required whenever the secret is configured, and outside development. */
+                    "X-Webhook-Secret"?: string;
+                };
                 path: {
                     /** @description Courier identifier (e.g. jne, sicepat) */
                     courier: string;
@@ -4642,6 +4715,13 @@ export interface paths {
                 };
                 /** @description Invalid request or unrecognised status */
                 400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Missing or wrong X-Webhook-Secret (UNAUTHORIZED), or no secret configured outside development */
+                401: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -4749,15 +4829,17 @@ export interface paths {
         put?: never;
         /**
          * Payment webhook receiver
-         * @description Payment provider callback that verifies the provider signature and updates the order payment status. Request body and signature header are provider-specific.
+         * @description Payment provider callback. The signature is verified from the request body
+         *     (for Midtrans: `signature_key`, see `PaymentWebhookPayload`); no signature header
+         *     is read. A verified delivery updates the latest payment of the order inside one
+         *     transaction. `REFUNDED` is terminal: notifications for a payment already
+         *     `REFUNDED`, and provider refund notifications, are acknowledged with 204 and
+         *     change nothing (use `POST /api/v1/admin/payments/{id}/mark-refunded`).
          */
         post: {
             parameters: {
                 query?: never;
-                header?: {
-                    /** @description Provider-specific signature header (name varies by provider) */
-                    "X-Signature"?: string;
-                };
+                header?: never;
                 path: {
                     /** @description Payment provider key (e.g. midtrans, xendit) */
                     provider: string;
@@ -4770,42 +4852,57 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Webhook processed */
-                200: {
+                /**
+                 * @description Webhook processed (no body). Also returned for ignored deliveries (payment
+                 *     already `PAID` or `REFUNDED`, provider refund notifications). Refund-needed
+                 *     outcome: when a payment settles for an order that is no longer payable
+                 *     (cancelled, or no committable reservation), the payment is stored as `PAID`,
+                 *     the order is left unchanged, and a `payment.refund_needed` event is emitted
+                 *     (listed by `GET /api/v1/admin/payments/refund-needed`).
+                 */
+                204: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Invalid body or order identifier */
+                /** @description `INVALID_BODY` | `WEBHOOK_INVALID` | `INVALID_ORDER_ID` | `AMOUNT_MISMATCH` */
                 400: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
                 };
-                /** @description Signature verification failed */
+                /** @description `INVALID_SIGNATURE`: signature verification failed */
                 401: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
                 };
-                /** @description Provider not supported or payment not found */
+                /** @description `PROVIDER_NOT_SUPPORTED` | `PAYMENT_NOT_FOUND` */
                 404: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
                 };
-                /** @description Duplicate webhook or amount mismatch */
+                /** @description `REPLAY`: duplicate delivery */
                 409: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
                 };
-                /** @description Server error */
+                /** @description Server error (the replay key is released so the provider retries) */
                 500: {
                     headers: {
                         [name: string]: unknown;
@@ -6213,6 +6310,167 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/payments/refund-needed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List payments needing a manual refund (admin)
+         * @description For each order of the caller's tenant, the latest payment (newest createdAt, then id) when it is PAID while the order is not in PAID, PACKED, SHIPPED, OUT_FOR_DELIVERY or DELIVERED (the REFUND_PENDING rule). Ordered by paidAt descending.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Refund-needed payment page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AdminRefundNeededPayment"][];
+                            pagination: components["schemas"]["Pagination"];
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Server error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/payments/{id}/mark-refunded": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a refund-needed payment as refunded (admin)
+         * @description Manual operations action: no provider refund is triggered. Moves a payment of the refund-needed set (see GET /api/v1/admin/payments/refund-needed) from PAID to REFUNDED and records a payment event (admin.mark_refunded) in the same transaction. Audited as payment.mark_refunded with tenantId, orderId and amount in the metadata. REFUNDED is terminal for the payment webhook.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Payment ID */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Payment marked refunded */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                orderId: string;
+                                /** @enum {string} */
+                                status: "refunded";
+                            };
+                        };
+                    };
+                };
+                /** @description Invalid payment ID */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Route not found. An unknown or other-tenant payment ID answers 409 NOT_REFUNDABLE. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description NOT_REFUNDABLE - the payment is not in the refund-needed set */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Server error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/vouchers/stats": {
         parameters: {
             query?: never;
@@ -7286,6 +7544,30 @@ export interface components {
              */
             parentId?: string | null;
         };
+        AdminRefundNeededPayment: {
+            /**
+             * Format: uuid
+             * @description Payment ID
+             */
+            id: string;
+            /** Format: uuid */
+            orderId: string;
+            orderNumber?: string;
+            /** @description Payment provider key, e.g. midtrans, xendit, stub */
+            provider: string;
+            amount: number;
+            /**
+             * @description Lowercase order status; always outside the paid lineage.
+             * @enum {string}
+             */
+            orderStatus: "pending_payment" | "cancelled";
+            /**
+             * Format: date-time
+             * @description When the payment became PAID (its last update)
+             */
+            paidAt: string;
+            customerEmail?: string;
+        };
         AdminOrderSummary: {
             /** Format: uuid */
             id: string;
@@ -8204,7 +8486,8 @@ export interface components {
             occurredAt?: string | null;
         };
         /**
-         * @description Provider-specific payload. The example below is for Midtrans.
+         * @description Provider-specific payload. The documented fields are the Midtrans ones;
+         *     `signature_key = SHA512(order_id + status_code + gross_amount + ServerKey)`.
          * @example {
          *       "transaction_id": "xxx",
          *       "order_id": "ORD-20251207-001",
@@ -8214,6 +8497,17 @@ export interface components {
          *     }
          */
         PaymentWebhookPayload: {
+            /** @description Order identifier sent when the intent was created */
+            order_id?: string;
+            /** @example 200 */
+            status_code?: string;
+            /** @description Amount as a decimal string; must equal the payment amount */
+            gross_amount?: string;
+            /** @description SHA512(order_id + status_code + gross_amount + ServerKey), hex */
+            signature_key?: string;
+            /** @description e.g. capture, settlement, pending, deny, cancel, expire, refund */
+            transaction_status?: string;
+        } & {
             [key: string]: unknown;
         };
         Notification: {
@@ -8246,8 +8540,21 @@ export interface components {
             read: boolean;
         };
     };
-    responses: never;
-    parameters: never;
+    responses: {
+        /** @description `IDEMPOTENT_REPLAY`: a request with the same `Idempotency-Key` is still in flight or already succeeded. */
+        IdempotentReplay: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ApiError"];
+            };
+        };
+    };
+    parameters: {
+        /** @description Optional client-generated key (for example `payment-intent:<orderId>:<uuid>`). The same key while the first request is still in flight, or after it succeeded (status < 400), returns `409 IDEMPOTENT_REPLAY`. A non-2xx response releases the key so a retry with the same key reaches the handler again. The key is kept for `IDEMPOTENCY_TTL_SEC` (default 600 s). If the idempotency store (Redis) is unavailable the request is served without idempotency rather than failing. On `POST /checkout`, a commit that succeeded server-side but was reported to the client as an error (connection drop or post-commit failure) releases the key, so a retry may create a second order, exactly as a retry without a key does. */
+        IdempotencyKey: string;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
