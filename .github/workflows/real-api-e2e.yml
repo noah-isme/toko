@@ -1,0 +1,165 @@
+# Real-API order-flow E2E: runs tests/e2e/order-flow-real-api.spec.ts against a
+# toko-api built from source, plus the openapi drift check.
+#
+# Cross-repo change order: push and merge the `toko-api` change first. This job
+# checks out `toko-api` at `api_ref`; when empty it uses a `toko-api` branch
+# with the same name as this PR's head branch if one exists remotely, else
+# `main`. `toko-api`'s remote currently has only `main`, `codex/*` and
+# `feat/contract-sync-2026-07-25`, so a `toko` PR that depends on a `toko-api`
+# branch that is not pushed (or on `main` lacking the change) stays red until
+# that backend change lands; the frontend PR must also contain the
+# `pnpm api:sync` commit or `api:drift` fails.
+#
+# All job logic lives in scripts/ci/real-api-e2e.sh, which is also the local
+# reproduction (see tests/e2e/README-visual-real-api.md). GitHub expressions
+# reach shell steps only through `env:`, never inside `run:`.
+name: Real-API E2E
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      api_ref:
+        description: 'toko-api ref to test against (empty = same-named branch if it exists, else main)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-api-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  real-api-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: toko
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    defaults:
+      run:
+        working-directory: toko
+
+    env:
+      CI: 'true'
+
+    steps:
+      - name: Checkout toko
+        uses: actions/checkout@v4
+        with:
+          path: toko
+
+      - name: Resolve toko-api ref
+        id: resolve-api-ref
+        working-directory: .
+        env:
+          INPUT_API_REF: ${{ inputs.api_ref }}
+          HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          ref="$INPUT_API_REF"
+          if [ -z "$ref" ] && git ls-remote --exit-code --heads https://github.com/noah-isme/toko-api.git "$HEAD_BRANCH" >/dev/null 2>&1; then
+            ref="$HEAD_BRANCH"
+          fi
+          echo "toko-api ref: ${ref:-main}"
+          echo "ref=${ref:-main}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout toko-api
+        uses: actions/checkout@v4
+        with:
+          repository: noah-isme/toko-api
+          ref: ${{ steps.resolve-api-ref.outputs.ref }}
+          path: toko-api
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: toko-api/go.mod
+          cache-dependency-path: toko-api/go.sum
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.5.2
+          package_json_file: toko/package.json
+
+      - name: Use Node.js 22.13.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.13.x'
+          cache: 'pnpm'
+          cache-dependency-path: toko/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Get Playwright version
+        id: playwright-version
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ steps.playwright-version.outputs.version }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: OpenAPI drift check
+        env:
+          TOKO_API_DIR: ../toko-api
+        run: pnpm api:drift
+
+      - name: Verify generated API types are current
+        run: pnpm api:check
+
+      - name: Real-API order-flow E2E
+        env:
+          TOKO_API_DIR: ../toko-api
+          API_PORT: '8080'
+          WEB_PORT: '3000'
+          ALLOW_LOCAL_PORTS: '1'
+          REDIS_URL: redis://localhost:6379/0
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/toko?sslmode=disable
+          NEXT_DIST_DIR: .next
+          API_LOG: ${{ runner.temp }}/toko-api.log
+        run: scripts/ci/real-api-e2e.sh
+
+      - name: Upload Playwright report, test results and API log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-api-e2e
+          path: |
+            toko/playwright-report
+            toko/test-results
+            ${{ runner.temp }}/toko-api.log
+          if-no-files-found: ignore
+          retention-days: 14

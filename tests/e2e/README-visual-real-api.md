@@ -162,6 +162,56 @@ Notes:
 - The webhook is signed as Midtrans documents it: `signature_key` is the plain SHA-512 hex digest
   (not an HMAC) of `order_id + status_code + gross_amount + serverKey`.
 
+### One-command run (local reproduction of the CI job)
+
+`scripts/ci/real-api-e2e.sh` is the whole `Real-API E2E` GitHub job
+(`.github/workflows/real-api-e2e.yml`) and runs the same way locally:
+
+```bash
+cd toko
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/toko?sslmode=disable \
+  scripts/ci/real-api-e2e.sh
+```
+
+It migrates the database (`go run ./cmd/migrate up` in `../toko-api`), builds `toko-api` from
+source, starts it with the env the spec needs (CSRF on, `PAYMENT_PROVIDER=stub`,
+`rajaongkir-mock` shipping, raised rate limits, sweeper off, a test `MIDTRANS_SERVER_KEY` that the
+spec also gets as `PLAYWRIGHT_MIDTRANS_SERVER_KEY`), waits for `/health/live`, then runs
+`pnpm e2e:real-api tests/e2e/order-flow-real-api.spec.ts`. The Playwright `webServer` starts
+`pnpm dev` on `WEB_PORT` with its own Next `distDir`, so it does not fight a running `next dev`.
+
+- **It modifies the target database**: `DATABASE_URL` is migrated and receives test users and
+  orders. With the value above that is your local development database.
+- Local defaults: API on `:58082`, web on `:3100`, Redis DB index `/3`
+  (`REDIS_URL=redis://localhost:6379/3`), `NEXT_DIST_DIR=.next-real-api-e2e` (git-ignored), API log
+  at `${RUNNER_TEMP:-/tmp}/toko-api.log` (`API_LOG`). Your own API on `:58081` and `next dev` on
+  `:3000` can keep running. CI uses `:8080`, `:3000`, Redis `/0` and `.next`.
+- Overrides: `TOKO_API_DIR` (default `../toko-api`), `API_PORT`, `WEB_PORT`, `REDIS_URL`,
+  `MIDTRANS_KEY`, `SPEC`, `API_LOG`, `NEXT_DIST_DIR`. `API_PORT` 8080/58081 and `WEB_PORT` 3000 are
+  refused unless `ALLOW_LOCAL_PORTS=1`.
+- It exits `2` without doing anything if `API_PORT` or `WEB_PORT` is already listening (for
+  example a second run while the first is still up).
+- Next may rewrite `tsconfig.json` and `next-env.d.ts` for a custom `distDir`; the script snapshots
+  both, restores them on exit, and fails if they are still modified afterwards. The API is stopped
+  on exit.
+
+`pnpm api:drift` (`scripts/check-openapi-drift.sh`) fails when `openapi.yaml` differs from
+`$TOKO_API_DIR/openapi.yaml` (default `../toko-api`); fix it with
+`pnpm api:sync && pnpm api:generate`.
+
+### CI job and cross-repo change order
+
+Cross-repo change order: push and merge the `toko-api` change first. This job checks out
+`toko-api` at `api_ref`; when empty it uses a `toko-api` branch with the same name as this PR's
+head branch if one exists remotely, else `main`. `toko-api`'s remote currently has only `main`,
+`codex/*` and `feat/contract-sync-2026-07-25`, so a `toko` PR that depends on a `toko-api` branch
+that is not pushed (or on `main` lacking the change) stays red until that backend change lands;
+the frontend PR must also contain the `pnpm api:sync` commit or `api:drift` fails.
+
+The job runs on `pull_request` and on `workflow_dispatch` (input `api_ref`, empty = the automatic
+choice above), with Postgres 16 and Redis 7 services. It runs `pnpm api:drift`, `pnpm api:check`
+and `scripts/ci/real-api-e2e.sh`, and uploads `playwright-report`, `test-results` and the API log.
+
 ## Test Coverage
 
 The visual tests cover:
