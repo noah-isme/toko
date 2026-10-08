@@ -64,6 +64,104 @@ Use the provided script to run everything:
 ./run-visual-real-api-tests.sh
 ```
 
+## Order flow (real API)
+
+`order-flow-real-api.spec.ts` drives one complete purchase through the storefront against the
+real `toko-api`. There are no mocks: no MSW, no `NEXT_PUBLIC_API_URL=mock`. It is a single
+serial `test.describe` that shares one browser session, and it creates a fresh customer per run
+(unique email), so it does not depend on existing data beyond a seeded catalog.
+
+### Scenario
+
+1. Register a new customer through the UI (the API needs no email verification locally), then
+   log in through the UI.
+2. Browse `/products`, open the first in-stock product (with at least two units in a variant),
+   pick the variant and add it to the cart. Check the cart badge, the cart drawer (item, quantity,
+   price) and raise the quantity to 2 on the cart page.
+3. Go to checkout, add an address in the address book, pick the last quoted shipping service
+   (deterministic `rajaongkir-mock` rates) and the **Transfer Bank** payment method. Check that the
+   summary adds up (subtotal + tax + shipping, no discount).
+4. Place the order. Check the review/payment page (order id, address, total), upload a payment
+   proof, and check the confirmation page (order number, total).
+5. Fetch the order, its list entry and its payment status through the API with the customer's
+   token and compare status, items, quantity, pricing and address with what the UI showed.
+6. Open order history and order detail and check the order and its status.
+7. Advance the payment with a signed payment webhook and check the transition in the order
+   detail, order history and confirmation page. A forged webhook is rejected first. This step is
+   skipped (with the reason in the report) unless the spec has the API's `MIDTRANS_SERVER_KEY`
+   (see below).
+8. Negative checks, each with its own throwaway customer: checkout with an empty cart is rejected
+   and creates no order, `/checkout` sends an empty cart back to `/cart`, and quantities of 0, -1
+   and `stock + 1` are rejected.
+
+### Prerequisites
+
+- Docker for Postgres and Redis, with migrations applied (the migrations seed the catalog):
+
+  ```bash
+  cd ../toko-api
+  docker-compose up -d
+  set -a; source .env; set +a; make migrate-up
+  ```
+
+- The API, started with deterministic shipping and these local overrides. Environment variables
+  win over `toko-api/.env`, and `.env` is not modified:
+
+  ```bash
+  cd ../toko-api
+  set -a; source .env; set +a
+  export RATE_LIMIT_GLOBAL_MAX=100000 RATE_LIMIT_USER_MAX=100000 \
+         RATE_LIMIT_IP_MAX=100000 RATE_LIMIT_LOGIN_MAX=100000   # the 120/min default gives 429s
+  export SECURITY_CSRF_ENABLED=true         # required: the UI login/register forms need the CSRF cookie
+  export PAYMENT_PROVIDER=stub              # local gateway stub (needed for steps 7 and 7a)
+  export MIDTRANS_SERVER_KEY=e2e-local-webhook-key   # test-only key, lets the spec sign webhooks
+  make dev-e2e                              # SHIPPING_PROVIDER=rajaongkir-mock
+  ```
+
+  - `SECURITY_CSRF_ENABLED=true` must be on: with `false` (the value in the current local
+    `toko-api/.env`) the API never sets the `X-CSRF-Token` cookie, and the UI refuses to submit
+    register and login ("CSRF token cookie (X-CSRF-Token) is missing after bootstrap").
+  - `PAYMENT_PROVIDER=stub` is now optional for `POST /checkout`: without a provider the order is
+    still placed, just without a payment intent. It is still required for steps 7 and `7a`
+    (payment intent and webhook) and for a non-empty `paymentUrl`. The stub issues an intent
+    without any external call.
+  - `MIDTRANS_SERVER_KEY` only matters for step 7: it is the server key the payment webhook
+    signature is computed with. If the spec has no `PLAYWRIGHT_MIDTRANS_SERVER_KEY`, steps 7 and
+    `7a` are skipped.
+  - If something else already owns `:8080`, use the port in `toko-api/.env` (`PORT`, e.g. `58081`)
+    for both the frontend and Playwright, as below.
+
+- The frontend, pointed at that API with MSW off (or let the Playwright `webServer` start it, since
+  it reuses a running server and inherits `NEXT_PUBLIC_API_URL`):
+
+  ```bash
+  NEXT_PUBLIC_API_MOCKING=false NEXT_PUBLIC_API_URL=http://localhost:8080/api/v1 pnpm dev
+  ```
+
+### Run
+
+```bash
+cd toko
+NEXT_PUBLIC_API_URL=http://localhost:8080/api/v1 \
+PLAYWRIGHT_MIDTRANS_SERVER_KEY=e2e-local-webhook-key \
+pnpm exec playwright test -c playwright.real-api.config.ts --project=chromium-real-api \
+  tests/e2e/order-flow-real-api.spec.ts
+```
+
+Replace `8080` with your API port. `PLAYWRIGHT_MIDTRANS_SERVER_KEY` must equal the API's
+`MIDTRANS_SERVER_KEY`; leave it unset to skip the webhook step. `NEXT_PUBLIC_TENANT_ID` is
+forwarded as `X-Tenant-ID` when set.
+
+Notes:
+
+- The spec runs with service workers blocked. `public/sw.js` answers page loads cache-first, so a
+  reload of `/checkout/review` can return a stale, never-hydrated snapshot.
+- With `PAYMENT_PROVIDER=stub` the checkout response carries a gateway URL
+  (`app.sandbox.midtrans.com`), and the app navigates there. The spec replaces only that third-party
+  host with a placeholder page and then opens the review page itself.
+- The webhook is signed as Midtrans documents it: `signature_key` is the plain SHA-512 hex digest
+  (not an HMAC) of `order_id + status_code + gross_amount + serverKey`.
+
 ## Test Coverage
 
 The visual tests cover:
