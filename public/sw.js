@@ -127,6 +127,23 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // HTML documents and RSC payloads are never cached at runtime: always network first.
+  // Only the '/' entry precached at install is used as an offline fallback. A redirected
+  // response is returned exactly as fetched.
+  if (
+    request.mode === 'navigate' ||
+    request.headers.get('RSC') === '1' ||
+    url.searchParams.has('_rsc') ||
+    (request.headers.get('accept') || '').includes('text/html')
+  ) {
+    event.respondWith(
+      fetch(request)
+        .then((r) => r)
+        .catch(() => caches.match('/')),
+    );
+    return;
+  }
+
   // Cache first for static assets
   event.respondWith(
     caches.match(request).then((cachedResponse) => {

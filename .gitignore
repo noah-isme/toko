@@ -161,3 +161,6 @@ test-results/
 
 # graphify knowledge graph output
 graphify-out/
+
+# Alternate Next dist dirs (NEXT_DIST_DIR, e.g. real-API E2E)
+.next-*/
