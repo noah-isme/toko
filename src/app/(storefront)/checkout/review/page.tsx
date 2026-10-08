@@ -38,7 +38,7 @@ const failureStatuses: Array<PaymentStatus['status']> = ['FAILED', 'EXPIRED', 'R
 
 // Terminal but not a failure: the payment arrived for an order that can no longer be fulfilled.
 const REFUND_PENDING_NOTICE =
-  'Pembayaran diterima untuk pesanan yang sudah dibatalkan; dana akan dikembalikan';
+  'Pembayaran Anda sudah kami terima, tetapi pesanan ini tidak dapat diproses lagi. Dana akan dikembalikan.';
 
 export default function CheckoutReviewPage() {
   return (

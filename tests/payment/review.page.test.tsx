@@ -129,9 +129,10 @@ describe('CheckoutReviewPage', () => {
 
     expect(
       await screen.findByText(
-        /Pembayaran diterima untuk pesanan yang sudah dibatalkan; dana akan dikembalikan/i,
+        'Pembayaran Anda sudah kami terima, tetapi pesanan ini tidak dapat diproses lagi. Dana akan dikembalikan.',
       ),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/dibatalkan/)).toBeNull();
     expect(screen.queryByText(/Pembayaran Berhasil/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Silakan coba lagi/i)).not.toBeInTheDocument();
     expect(pushMock).not.toHaveBeenCalled();
