@@ -23,5 +23,7 @@ if (shouldEnableMocking) {
   afterEach(() => server.resetHandlers());
   afterAll(() => server.close());
 } else {
-  console.warn('MSW is disabled because NEXT_PUBLIC_API_URL is not set to "mock".');
+  throw new Error(
+    'Unit tests require the mock API; NEXT_PUBLIC_API_URL/NEXT_PUBLIC_API_MOCKING leaked from the environment',
+  );
 }

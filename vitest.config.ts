@@ -9,6 +9,12 @@ export default defineConfig({
     },
   },
   test: {
+    // Unit tests always run against MSW, regardless of what the developer's shell
+    // exports. Blank values make the app config fall back to the mock API.
+    env: {
+      NEXT_PUBLIC_API_URL: '',
+      NEXT_PUBLIC_API_MOCKING: '',
+    },
     environment: 'jsdom',
     pool: 'forks',
     globals: true,
