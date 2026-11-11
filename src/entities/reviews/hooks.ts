@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
 import { useCallback, useMemo, useReducer, useRef } from 'react';
 
 import { createReview, deleteReview, getReviewStats, listReviews, voteHelpful } from './api';
@@ -145,9 +146,35 @@ export function useReviewListQuery(productId: string | undefined, params?: Revie
   });
 }
 
+/** Page size the API allows at most; the "already reviewed" check scans this many recent reviews. */
+const HAS_REVIEWED_PAGE_SIZE = 50;
+
+/**
+ * Whether `userId` already reviewed `productId`, from the product's most recent reviews (the list
+ * API has no per-user filter). `undefined` while unknown (loading, failed, or no user); a review
+ * older than the most recent page counts as not found.
+ */
+export function useHasReviewedProduct(productId: string | undefined, userId: string | undefined) {
+  const params = useMemo<Required<ReviewListParams>>(
+    () => ({ page: 1, pageSize: HAS_REVIEWED_PAGE_SIZE, sort: 'recent' }),
+    [],
+  );
+  const query = useQuery<ReviewListResponse>({
+    queryKey: getReviewListKey(productId ?? '', params),
+    enabled: Boolean(productId && userId),
+    queryFn: () => listReviews(productId!, params),
+    staleTime: 60 * 1000,
+  });
+
+  const hasReviewed =
+    userId && query.data ? query.data.data.some((review) => review.author === userId) : undefined;
+  return { hasReviewed, isLoading: query.isLoading };
+}
+
 export function useCreateReviewMutation(productId: string | undefined) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const t = useTranslations('product.reviews.toast');
   const { add, remove, has } = useInFlightRegistry();
 
   const mutation = useMutation<
@@ -184,7 +211,7 @@ export function useCreateReviewMutation(productId: string | undefined) {
       const optimisticReview: Review = {
         id: createTempReviewId(),
         productId,
-        author: 'Anda',
+        author: t('you'),
         rating: input.rating as ReviewRating,
         body: input.body,
         photos: input.photos ? Array.from(input.photos).map((f) => URL.createObjectURL(f)) : [],
@@ -269,8 +296,8 @@ export function useCreateReviewMutation(productId: string | undefined) {
 
       toast({
         id: `review-create-${productId}-success`,
-        title: 'Ulasan dikirim',
-        description: 'Menunggu moderasi sebelum ditampilkan.',
+        title: t('created.title'),
+        description: t('created.description'),
         variant: 'success',
       });
     },
@@ -297,7 +324,7 @@ export function useCreateReviewMutation(productId: string | undefined) {
 
       toast({
         id: `review-create-${productId}-error`,
-        title: 'Gagal mengirim ulasan',
+        title: t('createFailed'),
         description: normalizeError(error),
         variant: 'destructive',
       });
@@ -349,6 +376,7 @@ export function useCreateReviewMutation(productId: string | undefined) {
 export function useVoteHelpfulMutation(reviewId: string) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const t = useTranslations('product.reviews.toast');
   const { add, remove, has } = useInFlightRegistry();
 
   const mutation = useMutation<
@@ -430,7 +458,7 @@ export function useVoteHelpfulMutation(reviewId: string) {
 
       toast({
         id: `review-vote-${reviewId}-error`,
-        title: 'Gagal memperbarui vote',
+        title: t('voteFailed'),
         description: normalizeError(error),
         variant: 'destructive',
       });
@@ -509,6 +537,7 @@ interface DeleteReviewContext {
 export function useDeleteReviewMutation(productId: string | undefined, currentUserId?: string) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const t = useTranslations('product.reviews.toast');
   const { add, remove, has } = useInFlightRegistry();
 
   const mutation = useMutation<void, Error, void, DeleteReviewContext>({
@@ -572,7 +601,7 @@ export function useDeleteReviewMutation(productId: string | undefined, currentUs
 
       toast({
         id: `review-delete-${productId}-error`,
-        title: 'Gagal menghapus ulasan',
+        title: t('deleteFailed'),
         description: normalizeError(error),
         variant: 'destructive',
       });
@@ -584,8 +613,8 @@ export function useDeleteReviewMutation(productId: string | undefined, currentUs
 
       toast({
         id: `review-delete-${productId}-success`,
-        title: 'Ulasan dihapus',
-        description: 'Ulasan Anda telah dihapus.',
+        title: t('deleted.title'),
+        description: t('deleted.description'),
         variant: 'success',
       });
     },

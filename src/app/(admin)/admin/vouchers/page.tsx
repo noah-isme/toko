@@ -1,8 +1,10 @@
 'use client';
 
 import { Calendar, DollarSign, Edit, Percent, Plus, Search, Trash2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
+import { useAdminErrorMessage } from '@/components/admin/admin-access-ui';
 import {
   ActiveBadge,
   AdminEmpty,
@@ -10,6 +12,7 @@ import {
   AdminLoading,
   AdminPageHeader,
 } from '@/components/admin/admin-ui';
+import { UnsavedChangesDialog } from '@/components/admin/unsaved-changes-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -37,22 +40,19 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { datetimeLocalToIso, isoToDatetimeLocal } from '@/entities/admin/datetime-local';
+import { isVoucherActive, voucherValueLabel } from '@/entities/admin/format';
 import {
   useAdminVouchers,
   useAdminVoucherStats,
   useCreateAdminVoucher,
   useDeleteAdminVoucher,
   useUpdateAdminVoucher,
-} from '@/lib/api/hooks.admin';
-import {
-  formatCurrency,
-  isVoucherActive,
-  voucherValueLabel,
-  type AdminVoucher,
-  type AdminVoucherInput,
-  type AdminVoucherKind,
-} from '@/lib/api/services/admin';
+} from '@/entities/admin/hooks';
+import type { AdminVoucher, AdminVoucherInput, AdminVoucherKind } from '@/entities/admin/types';
+import { useAdminFormat } from '@/entities/admin/use-admin-format';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { isFormDirty, useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/shared/ui/toast';
 
@@ -85,21 +85,6 @@ const EMPTY_FORM: VoucherForm = {
   priority: 0,
 };
 
-/** `datetime-local` needs `YYYY-MM-DDTHH:mm`, the API returns RFC3339. */
-function toLocalInput(value: string | null | undefined): string {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-function toRfc3339(value: string): string | null {
-  if (!value) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
-}
-
 function formToPayload(form: VoucherForm): AdminVoucherInput {
   const percent = form.kind === 'percent';
   return {
@@ -111,8 +96,8 @@ function formToPayload(form: VoucherForm): AdminVoucherInput {
     minSpend: Math.max(0, Math.round(form.minSpend)),
     usageLimit: form.usageLimit === '' ? null : Number(form.usageLimit),
     perUserLimit: form.perUserLimit === '' ? null : Number(form.perUserLimit),
-    validFrom: toRfc3339(form.validFrom),
-    validTo: toRfc3339(form.validTo),
+    validFrom: datetimeLocalToIso(form.validFrom) || null,
+    validTo: datetimeLocalToIso(form.validTo) || null,
     combinable: form.combinable,
     priority: form.priority,
   };
@@ -126,23 +111,30 @@ function voucherToForm(voucher: AdminVoucher): VoucherForm {
     minSpend: voucher.minSpend,
     usageLimit: voucher.usageLimit == null ? '' : String(voucher.usageLimit),
     perUserLimit: voucher.perUserLimit == null ? '' : String(voucher.perUserLimit),
-    validFrom: toLocalInput(voucher.validFrom),
-    validTo: toLocalInput(voucher.validTo),
+    validFrom: isoToDatetimeLocal(voucher.validFrom),
+    validTo: isoToDatetimeLocal(voucher.validTo),
     combinable: voucher.combinable,
     priority: voucher.priority,
   };
 }
 
 export default function VouchersPage() {
+  const t = useTranslations('admin.vouchers');
+  const tAdmin = useTranslations('admin');
+  const tCommon = useTranslations('admin.common');
+  const { format, currency, day } = useAdminFormat();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const debouncedSearch = useDebouncedValue(search);
   const { toast } = useToast();
+  const adminErrorMessage = useAdminErrorMessage();
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<AdminVoucher | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminVoucher | null>(null);
   const [form, setForm] = useState<VoucherForm>(EMPTY_FORM);
+  /** What the open dialog started from; the unsaved-changes guard compares against it. */
+  const [baselineForm, setBaselineForm] = useState<VoucherForm>(EMPTY_FORM);
 
   const query = useAdminVouchers({
     page,
@@ -159,38 +151,46 @@ export default function VouchersPage() {
   const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
   const saving = createVoucher.isPending || updateVoucher.isPending;
 
+  const guard = useUnsavedChangesGuard(dialogOpen && isFormDirty(form, baselineForm));
+  const closeDialog = () => {
+    setDialogOpen(false);
+    setEditing(null);
+  };
+
   const openCreate = () => {
     setEditing(null);
     setForm(EMPTY_FORM);
+    setBaselineForm(EMPTY_FORM);
     setDialogOpen(true);
   };
 
   const openEdit = (voucher: AdminVoucher) => {
     setEditing(voucher);
     setForm(voucherToForm(voucher));
+    setBaselineForm(voucherToForm(voucher));
     setDialogOpen(true);
   };
 
   const handleSave = async () => {
     const payload = formToPayload(form);
     if (!payload.code) {
-      toast({ title: 'Code is required', variant: 'destructive' });
+      toast({ title: t('toast.codeRequired'), variant: 'destructive' });
       return;
     }
     try {
       if (editing) {
         await updateVoucher.mutateAsync({ code: editing.code, data: payload });
-        toast({ title: 'Voucher updated', description: payload.code, variant: 'success' });
+        toast({ title: t('toast.updated'), description: payload.code, variant: 'success' });
       } else {
         await createVoucher.mutateAsync(payload);
-        toast({ title: 'Voucher created', description: payload.code, variant: 'success' });
+        toast({ title: t('toast.created'), description: payload.code, variant: 'success' });
       }
       setDialogOpen(false);
       setEditing(null);
     } catch (error) {
       toast({
-        title: 'Could not save voucher',
-        description: error instanceof Error ? error.message : 'Unknown error',
+        title: t('toast.saveFailed'),
+        description: adminErrorMessage(error, tCommon('unknownError')),
         variant: 'destructive',
       });
     }
@@ -200,12 +200,12 @@ export default function VouchersPage() {
     if (!deleteTarget) return;
     try {
       await deleteVoucher.mutateAsync(deleteTarget.code);
-      toast({ title: 'Voucher deleted', description: deleteTarget.code, variant: 'success' });
+      toast({ title: t('toast.deleted'), description: deleteTarget.code, variant: 'success' });
       setDeleteTarget(null);
     } catch (error) {
       toast({
-        title: 'Could not delete voucher',
-        description: error instanceof Error ? error.message : 'Unknown error',
+        title: t('toast.deleteFailed'),
+        description: adminErrorMessage(error, tCommon('unknownError')),
         variant: 'destructive',
       });
     }
@@ -214,12 +214,12 @@ export default function VouchersPage() {
   return (
     <div className="space-y-6">
       <AdminPageHeader
-        title="Vouchers"
-        description="Manage discount codes and promotions"
+        title={t('title')}
+        description={t('description')}
         actions={
           <Button onClick={openCreate}>
             <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
-            Create Voucher
+            {t('create')}
           </Button>
         }
       />
@@ -229,21 +229,23 @@ export default function VouchersPage() {
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">
-                Total Vouchers
+                {t('stats.total')}
               </CardTitle>
             </CardHeader>
             <CardContent className="text-2xl font-bold">{stats.data.totalVouchers}</CardContent>
           </Card>
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Active</CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                {t('stats.active')}
+              </CardTitle>
             </CardHeader>
             <CardContent className="text-2xl font-bold">{stats.data.activeVouchers}</CardContent>
           </Card>
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">
-                Total Redemptions
+                {t('stats.redemptions')}
               </CardTitle>
             </CardHeader>
             <CardContent className="text-2xl font-bold">{stats.data.totalUsage}</CardContent>
@@ -254,7 +256,7 @@ export default function VouchersPage() {
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle>
-            All Vouchers
+            {t('all')}
             {totalItems > 0 ? (
               <span className="ml-2 text-sm font-normal text-muted-foreground">({totalItems})</span>
             ) : null}
@@ -265,28 +267,28 @@ export default function VouchersPage() {
               aria-hidden="true"
             />
             <Input
-              placeholder="Search vouchers..."
+              placeholder={t('searchPlaceholder')}
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(1);
               }}
               className="pl-10"
-              aria-label="Search vouchers"
+              aria-label={t('searchLabel')}
             />
           </div>
         </CardHeader>
         <CardContent>
           {query.isLoading ? (
-            <AdminLoading label="Loading vouchers..." />
+            <AdminLoading label={t('loading')} />
           ) : query.isError ? (
             <AdminError error={query.error} onRetry={() => void query.refetch()} />
           ) : vouchers.length === 0 ? (
             <AdminEmpty
-              message={debouncedSearch ? 'No vouchers match your search.' : 'No vouchers yet.'}
+              message={debouncedSearch ? t('noMatches') : t('empty')}
               action={
                 <Button size="sm" onClick={openCreate}>
-                  Create Voucher
+                  {t('create')}
                 </Button>
               }
             />
@@ -296,14 +298,14 @@ export default function VouchersPage() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Code</TableHead>
-                      <TableHead>Kind</TableHead>
-                      <TableHead className="text-right">Value</TableHead>
-                      <TableHead className="text-right">Min Spend</TableHead>
-                      <TableHead>Usage</TableHead>
-                      <TableHead>Period</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
+                      <TableHead>{t('columns.code')}</TableHead>
+                      <TableHead>{t('columns.kind')}</TableHead>
+                      <TableHead className="text-right">{t('columns.value')}</TableHead>
+                      <TableHead className="text-right">{t('columns.minSpend')}</TableHead>
+                      <TableHead>{t('columns.usage')}</TableHead>
+                      <TableHead>{t('columns.period')}</TableHead>
+                      <TableHead>{tCommon('status')}</TableHead>
+                      <TableHead className="text-right">{tCommon('actions')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -324,14 +326,14 @@ export default function VouchersPage() {
                             ) : (
                               <DollarSign className="mr-1 h-3 w-3" aria-hidden="true" />
                             )}
-                            {voucher.kind === 'percent' ? 'Percent' : 'Fixed'}
+                            {tAdmin(`voucher.kind.${voucher.kind}`)}
                           </span>
                         </TableCell>
                         <TableCell className="text-right font-mono">
-                          {voucherValueLabel(voucher)}
+                          {voucherValueLabel(tAdmin, format, voucher)}
                         </TableCell>
                         <TableCell className="text-right font-mono">
-                          {voucher.minSpend > 0 ? formatCurrency(voucher.minSpend) : '-'}
+                          {voucher.minSpend > 0 ? currency(voucher.minSpend) : '-'}
                         </TableCell>
                         <TableCell>
                           {voucher.usageLimit == null ? (
@@ -362,17 +364,13 @@ export default function VouchersPage() {
                                 aria-hidden="true"
                               />
                               <span>
-                                {voucher.validFrom
-                                  ? new Date(voucher.validFrom).toLocaleDateString('id-ID')
-                                  : '...'}
+                                {voucher.validFrom ? day(voucher.validFrom) : t('openEnded')}
                                 {' - '}
-                                {voucher.validTo
-                                  ? new Date(voucher.validTo).toLocaleDateString('id-ID')
-                                  : '...'}
+                                {voucher.validTo ? day(voucher.validTo) : t('openEnded')}
                               </span>
                             </div>
                           ) : (
-                            <span className="text-sm text-muted-foreground">Always</span>
+                            <span className="text-sm text-muted-foreground">{t('always')}</span>
                           )}
                         </TableCell>
                         <TableCell>
@@ -383,7 +381,7 @@ export default function VouchersPage() {
                             <Button
                               variant="ghost"
                               size="icon"
-                              aria-label={`Edit ${voucher.code}`}
+                              aria-label={t('editCode', { code: voucher.code })}
                               onClick={() => openEdit(voucher)}
                             >
                               <Edit className="h-4 w-4" />
@@ -392,7 +390,7 @@ export default function VouchersPage() {
                               variant="ghost"
                               size="icon"
                               className="text-red-600"
-                              aria-label={`Delete ${voucher.code}`}
+                              aria-label={t('deleteCode', { code: voucher.code })}
                               onClick={() => setDeleteTarget(voucher)}
                             >
                               <Trash2 className="h-4 w-4" />
@@ -408,7 +406,7 @@ export default function VouchersPage() {
               {totalPages > 1 ? (
                 <div className="mt-4 flex items-center justify-between">
                   <p className="text-sm text-muted-foreground">
-                    Page {page} of {totalPages}
+                    {tCommon('pageOf', { page, total: totalPages })}
                   </p>
                   <div className="flex gap-2">
                     <Button
@@ -417,7 +415,7 @@ export default function VouchersPage() {
                       disabled={page <= 1}
                       onClick={() => setPage((current) => Math.max(1, current - 1))}
                     >
-                      Previous
+                      {tCommon('previous')}
                     </Button>
                     <Button
                       variant="outline"
@@ -425,7 +423,7 @@ export default function VouchersPage() {
                       disabled={page >= totalPages}
                       onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
                     >
-                      Next
+                      {tCommon('next')}
                     </Button>
                   </div>
                 </div>
@@ -437,18 +435,15 @@ export default function VouchersPage() {
 
       <Dialog
         open={dialogOpen}
-        onOpenChange={(open) => {
-          setDialogOpen(open);
-          if (!open) setEditing(null);
-        }}
+        onOpenChange={(open) => (open ? setDialogOpen(true) : guard.confirmNavigation(closeDialog))}
       >
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{editing ? 'Edit Voucher' : 'Create Voucher'}</DialogTitle>
+            <DialogTitle>{editing ? t('edit') : t('create')}</DialogTitle>
           </DialogHeader>
           <div className="grid gap-4 py-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="voucher-code">Code</Label>
+              <Label htmlFor="voucher-code">{t('form.code')}</Label>
               <Input
                 id="voucher-code"
                 value={form.code}
@@ -459,11 +454,11 @@ export default function VouchersPage() {
                 placeholder="WELCOME10"
               />
               {editing ? (
-                <p className="text-xs text-muted-foreground">Code cannot be changed.</p>
+                <p className="text-xs text-muted-foreground">{t('form.codeLocked')}</p>
               ) : null}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="voucher-kind">Kind</Label>
+              <Label htmlFor="voucher-kind">{t('form.kind')}</Label>
               <Select
                 value={form.kind}
                 onValueChange={(value) =>
@@ -474,14 +469,14 @@ export default function VouchersPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="percent">Percentage (%)</SelectItem>
-                  <SelectItem value="fixed_amount">Fixed Amount (Rp)</SelectItem>
+                  <SelectItem value="percent">{t('form.kindPercent')}</SelectItem>
+                  <SelectItem value="fixed_amount">{t('form.kindFixed')}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-2">
               <Label htmlFor="voucher-amount">
-                {form.kind === 'percent' ? 'Percent off' : 'Discount amount (Rp)'}
+                {form.kind === 'percent' ? t('form.percentOff') : t('form.amountOff')}
               </Label>
               <Input
                 id="voucher-amount"
@@ -494,7 +489,7 @@ export default function VouchersPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="voucher-min-spend">Min Spend (Rp)</Label>
+              <Label htmlFor="voucher-min-spend">{t('form.minSpend')}</Label>
               <Input
                 id="voucher-min-spend"
                 type="number"
@@ -506,7 +501,7 @@ export default function VouchersPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="voucher-usage-limit">Usage Limit</Label>
+              <Label htmlFor="voucher-usage-limit">{t('form.usageLimit')}</Label>
               <Input
                 id="voucher-usage-limit"
                 type="number"
@@ -515,11 +510,11 @@ export default function VouchersPage() {
                 onChange={(event) =>
                   setForm((current) => ({ ...current, usageLimit: event.target.value }))
                 }
-                placeholder="Unlimited"
+                placeholder={t('form.unlimited')}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="voucher-per-user">Per Customer Limit</Label>
+              <Label htmlFor="voucher-per-user">{t('form.perUserLimit')}</Label>
               <Input
                 id="voucher-per-user"
                 type="number"
@@ -528,11 +523,11 @@ export default function VouchersPage() {
                 onChange={(event) =>
                   setForm((current) => ({ ...current, perUserLimit: event.target.value }))
                 }
-                placeholder="Unlimited"
+                placeholder={t('form.unlimited')}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="voucher-valid-from">Valid From</Label>
+              <Label htmlFor="voucher-valid-from">{t('form.validFrom')}</Label>
               <Input
                 id="voucher-valid-from"
                 type="datetime-local"
@@ -543,7 +538,7 @@ export default function VouchersPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="voucher-valid-to">Valid To</Label>
+              <Label htmlFor="voucher-valid-to">{t('form.validTo')}</Label>
               <Input
                 id="voucher-valid-to"
                 type="datetime-local"
@@ -554,7 +549,7 @@ export default function VouchersPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="voucher-priority">Priority</Label>
+              <Label htmlFor="voucher-priority">{t('form.priority')}</Label>
               <Input
                 id="voucher-priority"
                 type="number"
@@ -563,9 +558,7 @@ export default function VouchersPage() {
                   setForm((current) => ({ ...current, priority: Number(event.target.value) }))
                 }
               />
-              <p className="text-xs text-muted-foreground">
-                Higher priority wins when several vouchers match.
-              </p>
+              <p className="text-xs text-muted-foreground">{t('form.priorityHint')}</p>
             </div>
             <div className="flex items-center gap-2 self-end">
               <Checkbox
@@ -575,15 +568,15 @@ export default function VouchersPage() {
                   setForm((current) => ({ ...current, combinable: checked === true }))
                 }
               />
-              <Label htmlFor="voucher-combinable">Combinable with other vouchers</Label>
+              <Label htmlFor="voucher-combinable">{t('form.combinable')}</Label>
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>
-              Cancel
+            <Button variant="outline" onClick={() => guard.confirmNavigation(closeDialog)}>
+              {tCommon('cancel')}
             </Button>
             <Button onClick={handleSave} disabled={saving}>
-              {saving ? 'Saving...' : editing ? 'Update' : 'Create'}
+              {saving ? tCommon('saving') : editing ? t('form.update') : t('form.create')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -592,22 +585,26 @@ export default function VouchersPage() {
       <Dialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete Voucher</DialogTitle>
+            <DialogTitle>{t('deleteTitle')}</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            Delete <strong>{deleteTarget?.code}</strong>? Orders that already used it keep their
-            discount.
+            {t.rich('deleteConfirm', {
+              code: deleteTarget?.code ?? '',
+              strong: (chunks) => <strong>{chunks}</strong>,
+            })}
           </p>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleteTarget(null)}>
-              Cancel
+              {tCommon('cancel')}
             </Button>
             <Button variant="destructive" onClick={handleDelete} disabled={deleteVoucher.isPending}>
-              {deleteVoucher.isPending ? 'Deleting...' : 'Delete'}
+              {deleteVoucher.isPending ? tCommon('deleting') : tCommon('delete')}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <UnsavedChangesDialog guard={guard} />
     </div>
   );
 }

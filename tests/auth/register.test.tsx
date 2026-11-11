@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import RegisterPage from '@/app/(storefront)/register/page';
 import { AuthProvider } from '@/components/providers/AuthProvider';
+import { ApiClientError } from '@/lib/api/apiClient';
 import { authApi, cartApi } from '@/lib/api/services';
 
 const pushMock = vi.fn();
@@ -60,7 +61,7 @@ function renderWithProviders(ui: React.ReactElement) {
 
 async function waitForForm() {
   await waitFor(() => {
-    expect(screen.getByRole('heading', { name: /Create an account/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Buat akun' })).toBeInTheDocument();
   });
 }
 
@@ -69,11 +70,11 @@ describe('RegisterPage', () => {
     renderWithProviders(<RegisterPage />);
     await waitForForm();
 
-    expect(screen.getByLabelText(/Name/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Nama$/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Email/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Password$/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/Confirm Password/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Register/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Konfirmasi Password/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Daftar' })).toBeInTheDocument();
   });
 
   it('validates required fields', async () => {
@@ -81,7 +82,7 @@ describe('RegisterPage', () => {
     renderWithProviders(<RegisterPage />);
     await waitForForm();
 
-    await user.click(screen.getByRole('button', { name: /Register/i }));
+    await user.click(screen.getByRole('button', { name: 'Daftar' }));
 
     expect(await screen.findByText(/Nama wajib diisi/i)).toBeInTheDocument();
     expect(await screen.findByText(/Email wajib diisi/i)).toBeInTheDocument();
@@ -93,7 +94,7 @@ describe('RegisterPage', () => {
     await waitForForm();
 
     await user.type(screen.getByLabelText(/^Password$/i), 'short');
-    await user.click(screen.getByRole('button', { name: /Register/i }));
+    await user.click(screen.getByRole('button', { name: 'Daftar' }));
 
     expect(await screen.findByText(/Password minimal 8 karakter/i)).toBeInTheDocument();
   });
@@ -103,12 +104,12 @@ describe('RegisterPage', () => {
     renderWithProviders(<RegisterPage />);
     await waitForForm();
 
-    await user.type(screen.getByLabelText(/Name/i), 'John Doe');
+    await user.type(screen.getByLabelText(/^Nama$/i), 'John Doe');
     await user.type(screen.getByLabelText(/Email/i), 'john@example.com');
     await user.type(screen.getByLabelText(/^Password$/i), 'SecurePass123');
-    await user.type(screen.getByLabelText(/Confirm Password/i), 'DifferentPass123');
+    await user.type(screen.getByLabelText(/Konfirmasi Password/i), 'DifferentPass123');
     await user.click(screen.getByRole('checkbox'));
-    await user.click(screen.getByRole('button', { name: /Register/i }));
+    await user.click(screen.getByRole('button', { name: 'Daftar' }));
 
     expect(await screen.findByText(/Password tidak cocok/i)).toBeInTheDocument();
   });
@@ -118,11 +119,11 @@ describe('RegisterPage', () => {
     renderWithProviders(<RegisterPage />);
     await waitForForm();
 
-    await user.type(screen.getByLabelText(/Name/i), 'John Doe');
+    await user.type(screen.getByLabelText(/^Nama$/i), 'John Doe');
     await user.type(screen.getByLabelText(/Email/i), 'john@example.com');
     await user.type(screen.getByLabelText(/^Password$/i), 'SecurePass123');
-    await user.type(screen.getByLabelText(/Confirm Password/i), 'SecurePass123');
-    await user.click(screen.getByRole('button', { name: /Register/i }));
+    await user.type(screen.getByLabelText(/Konfirmasi Password/i), 'SecurePass123');
+    await user.click(screen.getByRole('button', { name: 'Daftar' }));
 
     expect(
       await screen.findByText(/Anda harus menyetujui syarat dan ketentuan/i),
@@ -141,12 +142,12 @@ describe('RegisterPage', () => {
     renderWithProviders(<RegisterPage />);
     await waitForForm();
 
-    await user.type(screen.getByLabelText(/Name/i), 'John Doe');
+    await user.type(screen.getByLabelText(/^Nama$/i), 'John Doe');
     await user.type(screen.getByLabelText(/Email/i), 'john@example.com');
     await user.type(screen.getByLabelText(/^Password$/i), 'SecurePass123');
-    await user.type(screen.getByLabelText(/Confirm Password/i), 'SecurePass123');
+    await user.type(screen.getByLabelText(/Konfirmasi Password/i), 'SecurePass123');
     await user.click(screen.getByRole('checkbox'));
-    await user.click(screen.getByRole('button', { name: /Register/i }));
+    await user.click(screen.getByRole('button', { name: 'Daftar' }));
 
     await waitFor(() => {
       expect(authApi.register).toHaveBeenCalledWith({
@@ -166,12 +167,12 @@ describe('RegisterPage', () => {
     renderWithProviders(<RegisterPage />);
     await waitForForm();
 
-    await user.type(screen.getByLabelText(/Name/i), 'John Doe');
+    await user.type(screen.getByLabelText(/^Nama$/i), 'John Doe');
     await user.type(screen.getByLabelText(/Email/i), 'john@example.com');
     await user.type(screen.getByLabelText(/^Password$/i), 'SecurePass123');
-    await user.type(screen.getByLabelText(/Confirm Password/i), 'SecurePass123');
+    await user.type(screen.getByLabelText(/Konfirmasi Password/i), 'SecurePass123');
     await user.click(screen.getByRole('checkbox'));
-    await user.click(screen.getByRole('button', { name: /Register/i }));
+    await user.click(screen.getByRole('button', { name: 'Daftar' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/Email already exists/i);
   });
@@ -188,14 +189,36 @@ describe('RegisterPage', () => {
     renderWithProviders(<RegisterPage />);
     await waitForForm();
 
-    await user.type(screen.getByLabelText(/Name/i), 'John Doe');
+    await user.type(screen.getByLabelText(/^Nama$/i), 'John Doe');
     await user.type(screen.getByLabelText(/Email/i), 'john@example.com');
     await user.type(screen.getByLabelText(/^Password$/i), 'SecurePass123');
-    await user.type(screen.getByLabelText(/Confirm Password/i), 'SecurePass123');
+    await user.type(screen.getByLabelText(/Konfirmasi Password/i), 'SecurePass123');
     await user.click(screen.getByRole('checkbox'));
-    await user.click(screen.getByRole('button', { name: /Register/i }));
+    await user.click(screen.getByRole('button', { name: 'Daftar' }));
 
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/login?registered=1'));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('explains that an email is already registered (409 EMAIL_ALREADY_USED)', async () => {
+    const user = userEvent.setup();
+
+    vi.mocked(authApi.register).mockRejectedValue(
+      new ApiClientError('email is already registered', 'EMAIL_ALREADY_USED', 409) as never,
+    );
+
+    renderWithProviders(<RegisterPage />);
+    await waitForForm();
+
+    await user.type(screen.getByLabelText(/^Nama$/i), 'John Doe');
+    await user.type(screen.getByLabelText(/Email/i), 'taken@example.com');
+    await user.type(screen.getByLabelText(/^Password$/i), 'SecurePass123');
+    await user.type(screen.getByLabelText(/Konfirmasi Password/i), 'SecurePass123');
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: 'Daftar' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Email ini sudah terdaftar. Silakan login atau gunakan email lain.',
+    );
   });
 });

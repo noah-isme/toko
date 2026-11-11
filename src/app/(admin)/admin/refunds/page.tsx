@@ -1,8 +1,10 @@
 'use client';
 
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
+import { useAdminErrorMessage } from '@/components/admin/admin-access-ui';
 import { AdminEmpty, AdminError, AdminLoading, AdminPageHeader } from '@/components/admin/admin-ui';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -22,20 +24,17 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useAdminRefundNeededPayments, useMarkPaymentRefunded } from '@/lib/api/hooks.admin';
-import {
-  formatCurrency,
-  formatDate,
-  type AdminRefundNeededPayment,
-} from '@/lib/api/services/admin';
+import { useAdminRefundNeededPayments, useMarkPaymentRefunded } from '@/entities/admin/hooks';
+import type { AdminRefundNeededPayment, AdminRefundOrderStatus } from '@/entities/admin/types';
+import { useAdminFormat } from '@/entities/admin/use-admin-format';
 import { useToast } from '@/shared/ui/toast';
 
 const PAGE_SIZE = 20;
 
-const ORDER_STATUS_LABELS: Record<string, string> = {
-  pending_payment: 'Menunggu Pembayaran',
-  cancelled: 'Dibatalkan',
-};
+/** Guards the label lookup against a status a newer backend might add. */
+function isKnownOrderStatus(status: string): status is AdminRefundOrderStatus {
+  return status === 'pending_payment' || status === 'cancelled';
+}
 
 function orderLabel(payment: AdminRefundNeededPayment): string {
   return payment.orderNumber || payment.orderId.slice(0, 8);
@@ -45,6 +44,13 @@ export default function AdminRefundsPage() {
   const [page, setPage] = useState(1);
   const [target, setTarget] = useState<AdminRefundNeededPayment | null>(null);
   const { toast } = useToast();
+  const t = useTranslations('admin.refunds');
+  const tc = useTranslations('admin.common');
+  const tui = useTranslations('admin.ui');
+  const adminErrorMessage = useAdminErrorMessage();
+  const { currency, date } = useAdminFormat();
+  const statusLabel = (status: string) =>
+    isKnownOrderStatus(status) ? t(`orderStatus.${status}`) : status;
 
   const query = useAdminRefundNeededPayments({ page, limit: PAGE_SIZE });
   const markRefunded = useMarkPaymentRefunded();
@@ -59,15 +65,15 @@ export default function AdminRefundsPage() {
     try {
       await markRefunded.mutateAsync(target.id);
       toast({
-        title: 'Pembayaran ditandai sudah direfund',
-        description: `Pesanan ${label}`,
+        title: t('markedTitle'),
+        description: t('markedDescription', { order: label }),
         variant: 'success',
       });
       setTarget(null);
     } catch (error) {
       toast({
-        title: 'Gagal menandai refund',
-        description: error instanceof Error ? error.message : 'Terjadi kesalahan.',
+        title: t('markFailed'),
+        description: adminErrorMessage(error, tui('errorFallback')),
         variant: 'destructive',
       });
       setTarget(null);
@@ -76,15 +82,12 @@ export default function AdminRefundsPage() {
 
   return (
     <div className="space-y-6">
-      <AdminPageHeader
-        title="Refunds"
-        description="Pembayaran yang diterima untuk pesanan yang tidak bisa diproses. Refund dilakukan manual di penyedia pembayaran, lalu tandai di sini."
-      />
+      <AdminPageHeader title={t('title')} description={t('description')} />
 
       <Card>
         <CardHeader>
           <CardTitle>
-            Perlu direfund
+            {t('needsRefund')}
             {totalItems > 0 ? (
               <span className="ml-2 text-sm font-normal text-muted-foreground">({totalItems})</span>
             ) : null}
@@ -92,23 +95,23 @@ export default function AdminRefundsPage() {
         </CardHeader>
         <CardContent>
           {query.isLoading ? (
-            <AdminLoading label="Memuat pembayaran..." />
+            <AdminLoading label={t('loading')} />
           ) : query.isError ? (
             <AdminError error={query.error} onRetry={() => void query.refetch()} />
           ) : payments.length === 0 ? (
-            <AdminEmpty message="Tidak ada pembayaran yang perlu direfund" />
+            <AdminEmpty message={t('empty')} />
           ) : (
             <>
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Nomor Pesanan</TableHead>
-                      <TableHead className="text-right">Jumlah</TableHead>
-                      <TableHead>Status Pesanan</TableHead>
-                      <TableHead>Dibayar pada</TableHead>
-                      <TableHead>Email</TableHead>
-                      <TableHead className="text-right">Aksi</TableHead>
+                      <TableHead>{t('columns.orderNumber')}</TableHead>
+                      <TableHead className="text-right">{t('columns.amount')}</TableHead>
+                      <TableHead>{t('columns.orderStatus')}</TableHead>
+                      <TableHead>{t('columns.paidAt')}</TableHead>
+                      <TableHead>{t('columns.email')}</TableHead>
+                      <TableHead className="text-right">{tc('actions')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -130,12 +133,10 @@ export default function AdminRefundsPage() {
                           </p>
                         </TableCell>
                         <TableCell className="text-right font-mono">
-                          {formatCurrency(payment.amount)}
+                          {currency(payment.amount)}
                         </TableCell>
-                        <TableCell>
-                          {ORDER_STATUS_LABELS[payment.orderStatus] ?? payment.orderStatus}
-                        </TableCell>
-                        <TableCell>{formatDate(payment.paidAt)}</TableCell>
+                        <TableCell>{statusLabel(payment.orderStatus)}</TableCell>
+                        <TableCell>{date(payment.paidAt)}</TableCell>
                         <TableCell>{payment.customerEmail ?? '-'}</TableCell>
                         <TableCell className="text-right">
                           <Button
@@ -144,7 +145,7 @@ export default function AdminRefundsPage() {
                             disabled={markRefunded.isPending}
                             onClick={() => setTarget(payment)}
                           >
-                            Tandai sudah direfund
+                            {t('markRefunded')}
                           </Button>
                         </TableCell>
                       </TableRow>
@@ -156,7 +157,7 @@ export default function AdminRefundsPage() {
               {totalPages > 1 ? (
                 <div className="mt-4 flex items-center justify-between">
                   <p className="text-sm text-muted-foreground">
-                    Halaman {page} dari {totalPages}
+                    {tc('pageOf', { page, total: totalPages })}
                   </p>
                   <div className="flex gap-2">
                     <Button
@@ -165,7 +166,7 @@ export default function AdminRefundsPage() {
                       disabled={page <= 1}
                       onClick={() => setPage((current) => Math.max(1, current - 1))}
                     >
-                      Sebelumnya
+                      {tc('previous')}
                     </Button>
                     <Button
                       variant="outline"
@@ -173,7 +174,7 @@ export default function AdminRefundsPage() {
                       disabled={page >= totalPages}
                       onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
                     >
-                      Berikutnya
+                      {tc('next')}
                     </Button>
                   </div>
                 </div>
@@ -189,12 +190,13 @@ export default function AdminRefundsPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Tandai sudah direfund?</DialogTitle>
+            <DialogTitle>{t('confirmTitle')}</DialogTitle>
             <DialogDescription>
-              Pesanan <strong>{target ? orderLabel(target) : ''}</strong> sebesar{' '}
-              <strong>{target ? formatCurrency(target.amount) : ''}</strong>. Tindakan ini tidak
-              mengirim refund ke penyedia pembayaran; pastikan dana sudah dikembalikan secara
-              manual.
+              {t.rich('confirmDescription', {
+                order: target ? orderLabel(target) : '',
+                amount: target ? currency(target.amount) : '',
+                strong: (chunks) => <strong>{chunks}</strong>,
+              })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -203,10 +205,10 @@ export default function AdminRefundsPage() {
               onClick={() => setTarget(null)}
               disabled={markRefunded.isPending}
             >
-              Batal
+              {tc('cancel')}
             </Button>
             <Button onClick={() => void handleConfirm()} disabled={markRefunded.isPending}>
-              {markRefunded.isPending ? 'Menyimpan...' : 'Ya, tandai sudah direfund'}
+              {markRefunded.isPending ? tc('saving') : t('confirm')}
             </Button>
           </DialogFooter>
         </DialogContent>

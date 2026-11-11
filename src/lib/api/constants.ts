@@ -48,6 +48,11 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, StatusLabel> = {
     color: 'red',
     icon: 'x-circle',
   },
+  expired: {
+    label: 'Kedaluwarsa',
+    color: 'gray',
+    icon: 'clock',
+  },
 };
 
 /**
@@ -97,6 +102,13 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   ewallet_ovo: 'OVO',
   ewallet_dana: 'DANA',
 };
+
+/** Whether `value` is a known payment method (a key of `PAYMENT_METHOD_LABELS`). */
+export function isPaymentMethod(value: unknown): value is PaymentMethod {
+  return (
+    typeof value === 'string' && Object.prototype.hasOwnProperty.call(PAYMENT_METHOD_LABELS, value)
+  );
+}
 
 /**
  * Courier names

@@ -1,7 +1,8 @@
-import { faker } from '@faker-js/faker';
 import { HttpResponse, http } from 'msw';
 
-import { apiPath } from '../utils';
+import { mockFaker as faker } from '../factories/faker';
+import { TAKEN_EMAIL, resolveAuth, rolesFor } from '../resolvers/auth';
+import { apiPath, mockResultResponse, mockSessionId } from '../utils';
 
 import type {
   AuthResponse,
@@ -9,13 +10,24 @@ import type {
   RegisterRequest,
   ResendVerificationRequest,
   ResetPasswordRequest,
-  SessionInfo,
   UpdateProfileRequest,
   User,
   VerifyEmailRequest,
 } from '@/lib/api/types';
 
-const sessionStore = globalThis as { __tokoSessionsRevoked?: boolean };
+const NOT_FOUND = { status: 404, error: { code: 'NOT_FOUND', message: 'Not Found' } };
+
+function viaAuthResolver(request: Request, path: string) {
+  const result = resolveAuth({
+    path,
+    method: request.method,
+    body: null,
+    sessionId: mockSessionId(request),
+    searchParams: new URL(request.url).searchParams,
+    headers: request.headers,
+  });
+  return mockResultResponse(result ?? NOT_FOUND);
+}
 
 export const authHandlers = [
   http.get(apiPath('/users/me'), () => {
@@ -45,6 +57,13 @@ export const authHandlers = [
       );
     }
 
+    if (payload.email === TAKEN_EMAIL) {
+      return HttpResponse.json(
+        { error: { code: 'EMAIL_ALREADY_USED', message: 'email is already registered' } },
+        { status: 409 },
+      );
+    }
+
     const user: User = {
       id: faker.string.uuid(),
       name: payload.name,
@@ -62,7 +81,7 @@ export const authHandlers = [
       password?: string;
     } | null;
 
-    // Mirror the dev proxy in src/app/api/v1/[[...path]]/route.ts: these
+    // Mirror the route handler (src/mocks/resolvers/auth.ts): these
     // sentinel credentials must fail so the error path stays testable.
     if (body?.email === 'wrong@example.com' || body?.password === 'wrongpassword') {
       return HttpResponse.json(
@@ -86,37 +105,11 @@ export const authHandlers = [
 
     return HttpResponse.json({ data: response });
   }),
-  http.get(apiPath('/auth/sessions'), () => {
-    const now = new Date();
-    const sessions: SessionInfo[] = [
-      {
-        id: faker.string.uuid(),
-        device: 'Chrome on macOS',
-        ipAddress: faker.internet.ip(),
-        location: 'Jakarta, ID',
-        lastActive: now.toISOString(),
-        current: true,
-      },
-      {
-        id: faker.string.uuid(),
-        device: 'Safari on iOS',
-        ipAddress: faker.internet.ip(),
-        location: 'Bandung, ID',
-        lastActive: new Date(now.getTime() - 1000 * 60 * 45).toISOString(),
-        current: false,
-      },
-    ];
-
-    if (sessionStore.__tokoSessionsRevoked) {
-      return HttpResponse.json({ data: sessions.filter((session) => session.current) });
-    }
-
-    return HttpResponse.json({ data: sessions });
-  }),
-  http.post(apiPath('/auth/logout/all'), () => {
-    sessionStore.__tokoSessionsRevoked = true;
-    return HttpResponse.json({ data: { message: 'Semua sesi telah keluar.' } });
-  }),
+  // Sessions and logout-all share the route mock's resolver and per-session state.
+  http.get(apiPath('/auth/sessions'), ({ request }) => viaAuthResolver(request, 'auth/sessions')),
+  http.post(apiPath('/auth/logout/all'), ({ request }) =>
+    viaAuthResolver(request, 'auth/logout/all'),
+  ),
   http.post(apiPath('/auth/password/forgot'), async ({ request }) => {
     const payload = (await request.json()) as ForgotPasswordRequest;
 
@@ -206,6 +199,7 @@ export const authHandlers = [
       email: faker.internet.email(),
       emailVerified: faker.datatype.boolean(),
       phone: payload.phone,
+      roles: rolesFor(request.headers),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };

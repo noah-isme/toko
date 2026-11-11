@@ -1,8 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo, useRef } from 'react';
+import { useTranslations } from 'next-intl';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 
 import { fetchWithCreds, type ApiError } from '@/entities/checkout/api/client';
+import {
+  getPaymentPollInterval,
+  isTerminalPaymentStatus,
+  PAYMENT_POLL_SCHEDULE,
+} from '@/entities/payment/polling';
 import {
   PaymentCreateBodySchema,
   PaymentIntentSchema,
@@ -26,11 +32,28 @@ const PaymentStatusResponseSchema = z.object({
   data: PaymentStatusSchema,
 });
 
-export const PAYMENT_INTENT_CONFLICT_MESSAGES: Record<string, string> = {
-  RESERVATION_EXPIRED:
-    'Stok untuk pesanan ini sudah tidak dipesan. Silakan pesan ulang dari keranjang.',
-  ORDER_NOT_PAYABLE: 'Pesanan ini tidak dapat dibayar lagi.',
-};
+/**
+ * 409 codes on intent creation that end the payment attempt for good, mapped to their message
+ * key under `checkout.paymentConflict`. The customer must go back to the cart; retrying is useless.
+ */
+const PAYMENT_INTENT_CONFLICT_KEYS = {
+  RESERVATION_EXPIRED: 'reservationExpired',
+  ORDER_NOT_PAYABLE: 'orderNotPayable',
+} as const;
+
+export type PaymentIntentConflictKey =
+  (typeof PAYMENT_INTENT_CONFLICT_KEYS)[keyof typeof PAYMENT_INTENT_CONFLICT_KEYS];
+
+/** The `checkout.paymentConflict` message key for a terminal 409, or `undefined`. */
+export function paymentIntentConflictKey(
+  error: ApiError | null | undefined,
+): PaymentIntentConflictKey | undefined {
+  if (error?.status !== 409) return undefined;
+  const code = error.error?.code;
+  return code && Object.hasOwn(PAYMENT_INTENT_CONFLICT_KEYS, code)
+    ? PAYMENT_INTENT_CONFLICT_KEYS[code as keyof typeof PAYMENT_INTENT_CONFLICT_KEYS]
+    : undefined;
+}
 
 // 409s that mean "an intent for this order is already being or has been created":
 // the user must not see a failure, and a good intent may already be cached.
@@ -75,6 +98,8 @@ type RetryHandler = ((variables: PaymentCreateBody) => void) | undefined;
 export function useCreatePaymentIntentMutation() {
   const queryClient = useQueryClient();
   const { toast: pushToast, dismiss } = useToast();
+  const t = useTranslations('checkout.paymentToast');
+  const tConflict = useTranslations('checkout.paymentConflict');
   const retryHandlerRef = useRef<RetryHandler>(undefined);
   const attemptKeys = useRef(new Map<string, string>());
 
@@ -111,8 +136,8 @@ export function useCreatePaymentIntentMutation() {
       const toastId = pushToast({
         id: `payment-intent-progress-${variables.orderId}`,
         eventKey: `payment-intent-progress-${variables.orderId}`,
-        title: 'Memproses pembayaran…',
-        description: 'Menghubungkan ke penyedia pembayaran.',
+        title: t('progress'),
+        description: t('progressDescription'),
         duration: Infinity,
       });
 
@@ -136,8 +161,8 @@ export function useCreatePaymentIntentMutation() {
       pushToast({
         id: `payment-intent-success-${variables.orderId}`,
         eventKey: `payment-intent-success-${variables.orderId}`,
-        title: 'Pembayaran siap dilanjutkan',
-        description: 'Buka halaman pembayaran untuk menyelesaikan transaksi.',
+        title: t('ready'),
+        description: t('readyDescription'),
         variant: 'success',
       });
     },
@@ -155,9 +180,8 @@ export function useCreatePaymentIntentMutation() {
           pushToast({
             id: context?.toastId ?? `payment-intent-progress-${variables.orderId}`,
             eventKey: `payment-intent-progress-${variables.orderId}`,
-            title: 'Pembayaran sedang diproses',
-            description:
-              'Pembayaran untuk pesanan ini sedang diproses. Mohon tunggu beberapa detik.',
+            title: t('inProgress'),
+            description: t('inProgressDescription'),
           });
         } else if (context?.toastId) {
           // The first request's onSuccess/onError dismisses this id only if it is still in
@@ -177,13 +201,13 @@ export function useCreatePaymentIntentMutation() {
         queryClient.removeQueries({ queryKey: paymentIntentStateKey, exact: true });
       }
 
-      const conflictMessage =
-        error?.status === 409 ? PAYMENT_INTENT_CONFLICT_MESSAGES[error.error?.code] : undefined;
+      const conflictKey = paymentIntentConflictKey(error);
+      const conflictMessage = conflictKey ? tConflict(conflictKey) : undefined;
 
       pushToast({
         id: `payment-intent-error-${variables.orderId}`,
         eventKey: `payment-intent-error-${variables.orderId}`,
-        title: 'Gagal membuat pembayaran',
+        title: t('error'),
         description: conflictMessage ?? normalizeError(error),
         variant: 'destructive',
         action:
@@ -216,15 +240,27 @@ type PaymentStatusQueryOptions = {
   enabled?: boolean;
 };
 
+/**
+ * Polls the payment status of an order. Polling backs off over time (see
+ * `getPaymentPollInterval`), pauses in background tabs, stops on a terminal status, and gives up
+ * after `PAYMENT_POLL_SCHEDULE.maxDurationMs` (`timedOut`). Elapsed time is counted from mount or
+ * the last `restart()`; mount the consumer when polling should begin.
+ */
 export function usePaymentStatusQuery(orderId: string, options: PaymentStatusQueryOptions = {}) {
   const enabled = options.enabled ?? Boolean(orderId);
+  const [startedAt, setStartedAt] = useState(() => Date.now());
+  const [timedOut, setTimedOut] = useState(false);
 
-  return useQuery<PaymentStatus, ApiError>({
+  const query = useQuery<PaymentStatus, ApiError>({
     queryKey: queryKeys.paymentStatus(orderId),
     enabled,
     // A dead session would otherwise trigger a refresh attempt on every poll.
     retry: (failureCount, error) => !isAuthFailure(error) && failureCount < 3,
-    refetchInterval: (query) => (isAuthFailure(query.state.error) ? false : 4000),
+    refetchInterval: (current) =>
+      timedOut || isAuthFailure(current.state.error)
+        ? false
+        : getPaymentPollInterval(current.state.data?.status, Date.now() - startedAt),
+    refetchIntervalInBackground: false,
     queryFn: async () => {
       const validatedOrderId = paymentStatusInputSchema.parse(orderId);
       const response = await fetchWithCreds(
@@ -236,4 +272,25 @@ export function usePaymentStatusQuery(orderId: string, options: PaymentStatusQue
       return response.data;
     },
   });
+
+  const status = query.data?.status;
+  const isTerminal = isTerminalPaymentStatus(status);
+
+  useEffect(() => {
+    if (!enabled || timedOut || isTerminal) {
+      return;
+    }
+    const remaining = Math.max(0, startedAt + PAYMENT_POLL_SCHEDULE.maxDurationMs - Date.now());
+    const timer = window.setTimeout(() => setTimedOut(true), remaining);
+    return () => window.clearTimeout(timer);
+  }, [enabled, isTerminal, startedAt, timedOut]);
+
+  const { refetch } = query;
+  const restart = useCallback(() => {
+    setStartedAt(Date.now());
+    setTimedOut(false);
+    return refetch();
+  }, [refetch]);
+
+  return { ...query, timedOut: timedOut && !isTerminal, restart };
 }

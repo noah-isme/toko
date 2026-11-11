@@ -1,9 +1,9 @@
-import { faker } from '@faker-js/faker';
 import { HttpResponse, http } from 'msw';
 
+import { mockFaker as faker } from './factories/faker';
 import { apiPath } from './utils';
 
-import type { AdminRefundNeededPayment } from '@/lib/api/services/admin';
+import type { AdminRefundNeededPayment } from '@/entities/admin/types';
 
 type MockReturn = {
   id: string;

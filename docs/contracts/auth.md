@@ -39,6 +39,10 @@ Registration returns only the user: no `accessToken` and no `Set-Cookie` refresh
 
 The frontend (`authApi.register`) does this automatically: it logs in with the same credentials right after a successful registration. If that login fails, it throws `ApiClientError` with code `REGISTERED_LOGIN_FAILED` (the account exists), and the register page redirects to `/login?registered=1`.
 
+**Errors:** `400 VALIDATION_ERROR` for invalid input; `409 EMAIL_ALREADY_USED` when the email is
+already registered (the register page shows a localized "already registered" message). The mock
+API answers `409` for `taken@example.com`.
+
 ---
 
 ## 1.2 Login
