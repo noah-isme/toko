@@ -95,6 +95,8 @@ const ADMIN_ROUTE_REQUIREMENTS: ReadonlyArray<{ pattern: RegExp; requirement: Ad
     { pattern: /^\/admin\/flash-sales\/(new|[^/]+\/edit)\/?$/, requirement: 'promotions:write' },
     { pattern: /^\/admin\/(vouchers|flash-sales)(\/|$)/, requirement: 'promotions:read' },
     { pattern: /^\/admin\/returns(\/|$)/, requirement: 'returns:read' },
+    // Listing and marking refund-needed payments is a money operation (refunds:write).
+    { pattern: /^\/admin\/refunds(\/|$)/, requirement: 'refunds:write' },
     { pattern: /^\/admin\/support(\/|$)/, requirement: 'support:read' },
     { pattern: /^\/admin\/(analytics|reports)(\/|$)/, requirement: 'analytics:read' },
     { pattern: /^\/admin\/settings(\/|$)/, requirement: 'settings:read' },

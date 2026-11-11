@@ -11,6 +11,7 @@ export const adminKeys = {
   orders: (params?: object) => ['admin', 'orders', params] as const,
   order: (id: string) => ['admin', 'order', id] as const,
   orderStats: (params?: object) => ['admin', 'orders', 'stats', params] as const,
+  refundNeeded: (params?: object) => ['admin', 'payments', 'refund-needed', params] as const,
   vouchers: (params?: object) => ['admin', 'vouchers', params] as const,
   voucherStats: () => ['admin', 'vouchers', 'stats'] as const,
   flashSales: (params?: object) => ['admin', 'flash-sales', params] as const,

@@ -146,6 +146,10 @@ This produces 100+ chunks, reducing initial JS payload.
 
 A single proxy (`src/proxy.ts`) handles locale routing for the supported locales `id` (default, unprefixed) and `en` (`/en/...`), configured in `src/i18n/config.ts`. URL paths like `/en/products` are rewritten to `/products` while setting a `toko-locale` cookie and forwarding the resolved locale to server code as the `x-toko-locale` request header. Unprefixed paths keep a valid cookie locale (an unsupported one is reset to `id`), and legacy `/zh`, `/ja` and `/ko` prefixes are permanently redirected (308) to the unprefixed page. No auth middleware exists at the edge — authentication is handled client-side via token management.
 
+### PWA and Service Workers
+
+Two workers coexist. The hand-written `public/sw.js` (registered for push) handles push and notification clicks, serves `/api/` requests network-first, and serves HTML documents and RSC payloads (navigations, `RSC: 1`, `?_rsc=`, `Accept: text/html`) network-first with no runtime caching at all; only the `/` entry precached at install is an offline fallback, and redirected responses are returned as fetched. Other static assets stay cache-first. The generated `public/pwa-sw.js` (`@ducanh2912/next-pwa`, git-ignored) owns the Workbox precache and runtime caching: the plugin default routes are kept (`extendDefaultRuntimeCaching: true`, including the NetworkFirst `pages` route) and the project's CacheFirst rules for Google Fonts and images live under `workboxOptions.runtimeCaching`, the only place the plugin honours them.
+
 ## Technology Stack
 
 | Layer           | Technology                                              |

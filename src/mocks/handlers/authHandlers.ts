@@ -73,12 +73,7 @@ export const authHandlers = [
       updatedAt: new Date().toISOString(),
     };
 
-    const response: AuthResponse = {
-      user,
-      accessToken: faker.string.alphanumeric(40),
-    };
-
-    return HttpResponse.json({ data: response }, { status: 201 });
+    return HttpResponse.json({ data: user }, { status: 201 });
   }),
   http.post(apiPath('/auth/login'), async ({ request }) => {
     const body = (await request.json().catch(() => null)) as {

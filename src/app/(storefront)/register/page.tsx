@@ -65,6 +65,10 @@ export default function RegisterPage() {
       // Same `?redirect=` contract as the login page (sign-in prompts link here).
       router.push(readRedirectParam() as Route);
     } catch (error) {
+      if ((error as { code?: string } | null)?.code === 'REGISTERED_LOGIN_FAILED') {
+        router.push('/login?registered=1');
+        return;
+      }
       const message = getErrorMessage(error, tErrors);
       setError('root', { message });
     }

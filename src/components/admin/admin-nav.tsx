@@ -9,6 +9,7 @@
 'use client';
 
 import {
+  Banknote,
   BarChart3,
   Boxes,
   ClipboardList,
@@ -46,6 +47,7 @@ type NavLabelKey =
   | 'vouchers'
   | 'flashSales'
   | 'returns'
+  | 'refunds'
   | 'support'
   | 'analytics'
   | 'reports'
@@ -74,6 +76,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/admin/vouchers', labelKey: 'vouchers', icon: Ticket },
   { href: '/admin/flash-sales', labelKey: 'flashSales', icon: Zap },
   { href: '/admin/returns', labelKey: 'returns', icon: RotateCcw },
+  { href: '/admin/refunds', labelKey: 'refunds', icon: Banknote },
   { href: '/admin/support', labelKey: 'support', icon: MessageCircle },
   { href: '/admin/analytics', labelKey: 'analytics', icon: BarChart3 },
   { href: '/admin/reports', labelKey: 'reports', icon: FileBarChart },

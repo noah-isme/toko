@@ -15,6 +15,8 @@ export interface PaymentStatusWatcherProps {
   manualCheckToken: number;
   onPaid: () => void;
   onFailed: (status: PaymentStatus['status']) => void;
+  /** Terminal but not a failure: paid for an order that can no longer be fulfilled. */
+  onRefundPending: () => void;
   onError: (message: string) => void;
 }
 
@@ -33,6 +35,7 @@ function ActivePaymentStatusWatcher({
   manualCheckToken,
   onPaid,
   onFailed,
+  onRefundPending,
   onError,
 }: Omit<PaymentStatusWatcherProps, 'active'>) {
   const t = useTranslations('checkout.review.watcher');
@@ -46,10 +49,15 @@ function ActivePaymentStatusWatcher({
       return;
     }
 
+    if (statusQuery.data?.status === 'REFUND_PENDING') {
+      onRefundPending();
+      return;
+    }
+
     if (statusQuery.data && failureStatuses.includes(statusQuery.data.status)) {
       onFailed(statusQuery.data.status);
     }
-  }, [onFailed, onPaid, statusQuery.data]);
+  }, [onFailed, onPaid, onRefundPending, statusQuery.data]);
 
   useEffect(() => {
     if (statusQuery.isError) {

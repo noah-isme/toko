@@ -54,6 +54,8 @@ export function PaymentMethodPanel({
   pendingTooLong,
   supportLink,
   paymentError,
+  paymentConflict = false,
+  refundPending = false,
 }: {
   isPending: boolean;
   payDisabled: boolean;
@@ -70,6 +72,10 @@ export function PaymentMethodPanel({
   pendingTooLong: boolean;
   supportLink: string;
   paymentError: string | null;
+  /** The intent failed for good (stock released, order not payable): offer the way back to the cart. */
+  paymentConflict?: boolean;
+  /** The payment arrived for an order that can no longer be fulfilled; a refund is pending. */
+  refundPending?: boolean;
 }) {
   const t = useTranslations('checkout.review.payment');
   const fmt = useFormat();
@@ -166,7 +172,22 @@ export function PaymentMethodPanel({
           className="rounded border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
           role="alert"
         >
-          {paymentError}
+          <p>{paymentError}</p>
+          {paymentConflict ? (
+            <p className="mt-2">
+              <Link href="/cart" className="font-medium underline">
+                {t('backToCart')}
+              </Link>
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {refundPending ? (
+        <div
+          className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+          role="status"
+        >
+          {t('refundPending')}
         </div>
       ) : null}
     </section>

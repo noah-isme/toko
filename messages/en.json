@@ -1193,7 +1193,9 @@
         "remaining": "Time left to pay: <strong>{countdown}</strong>",
         "deadlineHint": "Make sure you complete the payment before the deadline.",
         "contactSupport": "Contact support",
-        "token": "Payment token: <mono>{token}</mono>"
+        "token": "Payment token: <mono>{token}</mono>",
+        "backToCart": "Back to cart",
+        "refundPending": "We have received your payment, but this order can no longer be processed. The funds will be refunded."
       },
       "statusError": {
         "retry": "Try Again",
@@ -1202,7 +1204,8 @@
       "errors": {
         "intentFailed": "Could not create a payment intent. Please try again.",
         "gatewayUnavailable": "The payment URL is unavailable. Please try again.",
-        "statusFailed": "Payment has not succeeded (status: {status}). Please try again."
+        "statusFailed": "Payment has not succeeded (status: {status}). Please try again.",
+        "intentInProgress": "A payment for this order is already being processed. Please wait a few seconds, then try again."
       },
       "toast": {
         "paid": "Payment successful",
@@ -1295,7 +1298,9 @@
       "progressDescription": "Connecting to the payment provider.",
       "ready": "Payment ready to continue",
       "readyDescription": "Open the payment page to complete the transaction.",
-      "error": "Failed to create payment"
+      "error": "Failed to create payment",
+      "inProgress": "Payment in progress",
+      "inProgressDescription": "A payment for this order is already being processed. Please wait a few seconds."
     },
     "address": {
       "book": {
@@ -1432,6 +1437,10 @@
         "notFound": "Location not found",
         "clickHint": "Click the map to drop a pin"
       }
+    },
+    "paymentConflict": {
+      "reservationExpired": "The stock for this order is no longer reserved. Please order again from your cart.",
+      "orderNotPayable": "This order can no longer be paid."
     }
   },
   "auth": {
@@ -1478,7 +1487,8 @@
       "forgotPassword": "Forgot password?",
       "submit": "Sign in",
       "submitting": "Signing in...",
-      "noAccount": "Don''t have an account? <register>Register</register>"
+      "noAccount": "Don''t have an account? <register>Register</register>",
+      "registered": "Account created, please sign in."
     },
     "register": {
       "eyebrow": "Start your collection",
@@ -2379,6 +2389,7 @@
         "vouchers": "Vouchers",
         "flashSales": "Flash Sales",
         "returns": "Returns",
+        "refunds": "Refunds",
         "support": "Support",
         "analytics": "Analytics",
         "reports": "Reports",
@@ -2940,6 +2951,31 @@
         "REFUNDED": "Refunded",
         "CANCELLED": "Cancelled"
       }
+    },
+    "refunds": {
+      "title": "Refunds",
+      "description": "Payments received for orders that cannot be fulfilled. Refund them manually at the payment provider, then mark them here.",
+      "needsRefund": "Needs a refund",
+      "loading": "Loading payments...",
+      "empty": "No payments need a refund",
+      "columns": {
+        "orderNumber": "Order Number",
+        "amount": "Amount",
+        "orderStatus": "Order Status",
+        "paidAt": "Paid at",
+        "email": "Email"
+      },
+      "orderStatus": {
+        "pending_payment": "Awaiting Payment",
+        "cancelled": "Cancelled"
+      },
+      "markRefunded": "Mark as refunded",
+      "markedTitle": "Payment marked as refunded",
+      "markedDescription": "Order {order}",
+      "markFailed": "Could not mark the refund",
+      "confirmTitle": "Mark as refunded?",
+      "confirmDescription": "Order <strong>{order}</strong> for <strong>{amount}</strong>. This does not send a refund to the payment provider; make sure the funds were returned manually.",
+      "confirm": "Yes, mark as refunded"
     },
     "support": {
       "title": "Support",

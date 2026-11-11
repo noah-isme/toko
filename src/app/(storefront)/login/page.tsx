@@ -5,6 +5,7 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { AuthShell } from '@/components/auth-shell';
@@ -48,6 +49,14 @@ export default function LoginPage() {
     reValidateMode: 'onChange',
   });
 
+  const [justRegistered, setJustRegistered] = useState(false);
+  useEffect(() => {
+    // Read post-mount so the page needs no Suspense boundary for useSearchParams
+    // and server/client markup match.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setJustRegistered(new URLSearchParams(window.location.search).get('registered') === '1');
+  }, []);
+
   const onSubmit = async (values: LoginInput) => {
     try {
       await login(values);
@@ -78,6 +87,14 @@ export default function LoginPage() {
         noValidate
         aria-busy={formState.isSubmitting || authLoading ? 'true' : undefined}
       >
+        {justRegistered ? (
+          <div
+            role="status"
+            className="rounded-md border border-primary/30 bg-primary/10 p-3 text-sm"
+          >
+            {t('registered')}
+          </div>
+        ) : null}
         {formState.errors.root?.message ? (
           <div
             role="alert"

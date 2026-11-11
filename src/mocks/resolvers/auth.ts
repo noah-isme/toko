@@ -106,16 +106,15 @@ export const resolveAuth: MockResolver = ({ path, method, body, headers, session
         error: { code: 'EMAIL_ALREADY_USED', message: 'email is already registered' },
       };
     }
+    // 201 `{ data: User }` with no tokens, like the API; the client logs in right after.
     return {
+      status: 201,
       data: {
-        user: {
-          id: MOCK_USER.id,
-          name: body?.name || MOCK_USER.name,
-          email: body?.email || MOCK_USER.email,
-          emailVerified: false,
-          createdAt: now,
-        },
-        accessToken: ACCESS_TOKEN,
+        id: MOCK_USER.id,
+        name: body?.name || MOCK_USER.name,
+        email: body?.email || MOCK_USER.email,
+        emailVerified: false,
+        createdAt: now,
       },
     };
   }

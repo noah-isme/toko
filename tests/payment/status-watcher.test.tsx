@@ -101,6 +101,7 @@ describe('PaymentStatusWatcher', () => {
           manualCheckToken={0}
           onPaid={vi.fn()}
           onFailed={vi.fn()}
+          onRefundPending={vi.fn()}
           onError={vi.fn()}
         />
       </Wrapper>,
@@ -134,6 +135,7 @@ describe('PaymentStatusWatcher', () => {
           manualCheckToken={0}
           onPaid={vi.fn()}
           onFailed={vi.fn()}
+          onRefundPending={vi.fn()}
           onError={vi.fn()}
         />
       </Wrapper>,

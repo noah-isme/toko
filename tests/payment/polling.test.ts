@@ -23,10 +23,13 @@ describe('getPaymentPollInterval', () => {
     expect(getPaymentPollInterval('PENDING', PAYMENT_POLL_SCHEDULE.maxDurationMs)).toBe(false);
   });
 
-  it.each(['PAID', 'FAILED', 'EXPIRED', 'REFUNDED'] as const)('stops on terminal %s', (status) => {
-    expect(isTerminalPaymentStatus(status)).toBe(true);
-    expect(getPaymentPollInterval(status, 0)).toBe(false);
-  });
+  it.each(['PAID', 'FAILED', 'EXPIRED', 'REFUNDED', 'REFUND_PENDING'] as const)(
+    'stops on terminal %s',
+    (status) => {
+      expect(isTerminalPaymentStatus(status)).toBe(true);
+      expect(getPaymentPollInterval(status, 0)).toBe(false);
+    },
+  );
 
   it('keeps polling while pending', () => {
     expect(isTerminalPaymentStatus('PENDING')).toBe(false);

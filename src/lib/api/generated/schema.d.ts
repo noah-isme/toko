@@ -2764,7 +2764,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Optional client-generated key (e.g. a UUID) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key gets `409 IDEMPOTENT_REPLAY` without being processed, **except** that a 5xx response releases the key immediately, so the same key may be reused to retry a failed request (a handler panic, which ends as a 500, also releases it). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
+                    /** @description Optional client-generated key (e.g. a UUID, or `payment-intent:<orderId>:<uuid>`) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key while the first is still in flight, or after it succeeded (status < 400), gets `409 IDEMPOTENT_REPLAY` without being processed. Any response with status >= 400 (4xx or 5xx) releases the key immediately, so the same key may be reused to retry a failed or refused request (a handler panic, which ends as a 500, also releases it). When the idempotency store (Redis) is unavailable the request is served without idempotency (fail open; counted in `toko_idempotency_fail_open_total`). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                 };
                 path?: never;
@@ -2783,6 +2783,7 @@ export interface paths {
                         };
                     };
                 };
+                409: components["responses"]["IdempotentReplay"];
             };
         };
         delete?: never;
@@ -2858,7 +2859,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Optional client-generated key (e.g. a UUID) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key gets `409 IDEMPOTENT_REPLAY` without being processed, **except** that a 5xx response releases the key immediately, so the same key may be reused to retry a failed request (a handler panic, which ends as a 500, also releases it). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
+                    /** @description Optional client-generated key (e.g. a UUID, or `payment-intent:<orderId>:<uuid>`) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key while the first is still in flight, or after it succeeded (status < 400), gets `409 IDEMPOTENT_REPLAY` without being processed. Any response with status >= 400 (4xx or 5xx) releases the key immediately, so the same key may be reused to retry a failed or refused request (a handler panic, which ends as a 500, also releases it). When the idempotency store (Redis) is unavailable the request is served without idempotency (fail open; counted in `toko_idempotency_fail_open_total`). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                 };
                 path: {
@@ -2892,6 +2893,7 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
+                409: components["responses"]["IdempotentReplay"];
             };
         };
         delete?: never;
@@ -2917,7 +2919,10 @@ export interface paths {
         delete: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Optional client-generated key (e.g. a UUID, or `payment-intent:<orderId>:<uuid>`) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key while the first is still in flight, or after it succeeded (status < 400), gets `409 IDEMPOTENT_REPLAY` without being processed. Any response with status >= 400 (4xx or 5xx) releases the key immediately, so the same key may be reused to retry a failed or refused request (a handler panic, which ends as a 500, also releases it). When the idempotency store (Redis) is unavailable the request is served without idempotency (fail open; counted in `toko_idempotency_fail_open_total`). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
                 path: {
                     id: string;
                     itemId: string;
@@ -2946,6 +2951,7 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
+                409: components["responses"]["IdempotentReplay"];
             };
         };
         options?: never;
@@ -2954,7 +2960,10 @@ export interface paths {
         patch: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Optional client-generated key (e.g. a UUID, or `payment-intent:<orderId>:<uuid>`) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key while the first is still in flight, or after it succeeded (status < 400), gets `409 IDEMPOTENT_REPLAY` without being processed. Any response with status >= 400 (4xx or 5xx) releases the key immediately, so the same key may be reused to retry a failed or refused request (a handler panic, which ends as a 500, also releases it). When the idempotency store (Redis) is unavailable the request is served without idempotency (fail open; counted in `toko_idempotency_fail_open_total`). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
                 path: {
                     id: string;
                     itemId: string;
@@ -2978,6 +2987,7 @@ export interface paths {
                         };
                     };
                 };
+                409: components["responses"]["IdempotentReplay"];
             };
         };
         trace?: never;
@@ -2993,12 +3003,15 @@ export interface paths {
         put?: never;
         /**
          * Apply voucher
-         * @description Vouchers belong to one tenant. A code that belongs to another tenant is treated exactly like an unknown code (404).
+         * @description Vouchers belong to one tenant. A code that belongs to another tenant is treated exactly like an unknown code (400 VOUCHER_INVALID).
          */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Optional client-generated key (e.g. a UUID, or `payment-intent:<orderId>:<uuid>`) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key while the first is still in flight, or after it succeeded (status < 400), gets `409 IDEMPOTENT_REPLAY` without being processed. Any response with status >= 400 (4xx or 5xx) releases the key immediately, so the same key may be reused to retry a failed or refused request (a handler panic, which ends as a 500, also releases it). When the idempotency store (Redis) is unavailable the request is served without idempotency (fail open; counted in `toko_idempotency_fail_open_total`). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
                 path: {
                     id: string;
                 };
@@ -3026,7 +3039,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Invalid payload, or the voucher is not active, expired, used up or below minimum spend (BAD_REQUEST) */
+                /** @description Unknown code, or a code owned by another tenant (`VOUCHER_INVALID`), or other invalid input such as an expired, exhausted, inactive or below-minimum-spend voucher (`BAD_REQUEST`) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3035,7 +3048,7 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
-                /** @description Cart not found, or voucher code unknown or owned by another tenant (NOT_FOUND) */
+                /** @description Cart not found (NOT_FOUND) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -3044,6 +3057,7 @@ export interface paths {
                         "application/json": components["schemas"]["ApiError"];
                     };
                 };
+                409: components["responses"]["IdempotentReplay"];
             };
         };
         delete?: never;
@@ -3066,12 +3080,17 @@ export interface paths {
         delete: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Optional client-generated key (e.g. a UUID, or `payment-intent:<orderId>:<uuid>`) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key while the first is still in flight, or after it succeeded (status < 400), gets `409 IDEMPOTENT_REPLAY` without being processed. Any response with status >= 400 (4xx or 5xx) releases the key immediately, so the same key may be reused to retry a failed or refused request (a handler panic, which ends as a 500, also releases it). When the idempotency store (Redis) is unavailable the request is served without idempotency (fail open; counted in `toko_idempotency_fail_open_total`). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
             requestBody?: never;
-            responses: never;
+            responses: {
+                409: components["responses"]["IdempotentReplay"];
+            };
         };
         options?: never;
         head?: never;
@@ -3091,12 +3110,17 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Optional client-generated key (e.g. a UUID, or `payment-intent:<orderId>:<uuid>`) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key while the first is still in flight, or after it succeeded (status < 400), gets `409 IDEMPOTENT_REPLAY` without being processed. Any response with status >= 400 (4xx or 5xx) releases the key immediately, so the same key may be reused to retry a failed or refused request (a handler panic, which ends as a 500, also releases it). When the idempotency store (Redis) is unavailable the request is served without idempotency (fail open; counted in `toko_idempotency_fail_open_total`). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
             requestBody?: never;
-            responses: never;
+            responses: {
+                409: components["responses"]["IdempotentReplay"];
+            };
         };
         delete?: never;
         options?: never;
@@ -3117,12 +3141,17 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Optional client-generated key (e.g. a UUID, or `payment-intent:<orderId>:<uuid>`) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key while the first is still in flight, or after it succeeded (status < 400), gets `409 IDEMPOTENT_REPLAY` without being processed. Any response with status >= 400 (4xx or 5xx) releases the key immediately, so the same key may be reused to retry a failed or refused request (a handler panic, which ends as a 500, also releases it). When the idempotency store (Redis) is unavailable the request is served without idempotency (fail open; counted in `toko_idempotency_fail_open_total`). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
             requestBody?: never;
-            responses: never;
+            responses: {
+                409: components["responses"]["IdempotentReplay"];
+            };
         };
         delete?: never;
         options?: never;
@@ -3143,12 +3172,17 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Optional client-generated key (e.g. a UUID, or `payment-intent:<orderId>:<uuid>`) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key while the first is still in flight, or after it succeeded (status < 400), gets `409 IDEMPOTENT_REPLAY` without being processed. Any response with status >= 400 (4xx or 5xx) releases the key immediately, so the same key may be reused to retry a failed or refused request (a handler panic, which ends as a 500, also releases it). When the idempotency store (Redis) is unavailable the request is served without idempotency (fail open; counted in `toko_idempotency_fail_open_total`). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
             requestBody?: never;
-            responses: never;
+            responses: {
+                409: components["responses"]["IdempotentReplay"];
+            };
         };
         delete?: never;
         options?: never;
@@ -3175,7 +3209,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Optional client-generated key (e.g. a UUID) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key gets `409 IDEMPOTENT_REPLAY` without being processed, **except** that a 5xx response releases the key immediately, so the same key may be reused to retry a failed request (a handler panic, which ends as a 500, also releases it). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
+                    /** @description Optional client-generated key (e.g. a UUID, or `payment-intent:<orderId>:<uuid>`) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key while the first is still in flight, or after it succeeded (status < 400), gets `409 IDEMPOTENT_REPLAY` without being processed. Any response with status >= 400 (4xx or 5xx) releases the key immediately, so the same key may be reused to retry a failed or refused request (a handler panic, which ends as a 500, also releases it). When the idempotency store (Redis) is unavailable the request is served without idempotency (fail open; counted in `toko_idempotency_fail_open_total`). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                 };
                 path?: never;
@@ -3221,6 +3255,9 @@ export interface paths {
                  *     timeout or serialization failure) with another checkout or an
                  *     admin catalog write. Nothing was committed; retry the request.
                  *     `details: {retryable: true}`.
+                 *
+                 *     `IDEMPOTENT_REPLAY`: a request with the same `Idempotency-Key` is
+                 *     still in flight or already succeeded.
                  */
                 409: {
                     headers: {
@@ -3259,7 +3296,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Optional client-generated key (e.g. a UUID) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key gets `409 IDEMPOTENT_REPLAY` without being processed, **except** that a 5xx response releases the key immediately, so the same key may be reused to retry a failed request (a handler panic, which ends as a 500, also releases it). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
+                    /** @description Optional client-generated key (e.g. a UUID, or `payment-intent:<orderId>:<uuid>`) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key while the first is still in flight, or after it succeeded (status < 400), gets `409 IDEMPOTENT_REPLAY` without being processed. Any response with status >= 400 (4xx or 5xx) releases the key immediately, so the same key may be reused to retry a failed or refused request (a handler panic, which ends as a 500, also releases it). When the idempotency store (Redis) is unavailable the request is served without idempotency (fail open; counted in `toko_idempotency_fail_open_total`). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                 };
                 path?: never;
@@ -3292,6 +3329,7 @@ export interface paths {
                     };
                     content?: never;
                 };
+                409: components["responses"]["IdempotentReplay"];
             };
         };
         delete?: never;
@@ -3426,7 +3464,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Optional client-generated key (e.g. a UUID) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key gets `409 IDEMPOTENT_REPLAY` without being processed, **except** that a 5xx response releases the key immediately, so the same key may be reused to retry a failed request (a handler panic, which ends as a 500, also releases it). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
+                    /** @description Optional client-generated key (e.g. a UUID, or `payment-intent:<orderId>:<uuid>`) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key while the first is still in flight, or after it succeeded (status < 400), gets `409 IDEMPOTENT_REPLAY` without being processed. Any response with status >= 400 (4xx or 5xx) releases the key immediately, so the same key may be reused to retry a failed or refused request (a handler panic, which ends as a 500, also releases it). When the idempotency store (Redis) is unavailable the request is served without idempotency (fail open; counted in `toko_idempotency_fail_open_total`). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                 };
                 path: {
@@ -3615,7 +3653,7 @@ export interface paths {
         put?: never;
         /**
          * Create shipment for order
-         * @description Registers courier and tracking data for an order.
+         * @description Registers courier and tracking data for an order of the admin's tenant (another tenant's order is 404, nothing is written) and moves a PAID order to PACKED.
          */
         post: {
             parameters: {
@@ -3665,7 +3703,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Order not found */
+                /** @description Order not found (or it belongs to another tenant) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -3709,7 +3747,9 @@ export interface paths {
         head?: never;
         /**
          * Update order status (admin restricted)
-         * @description Advances the order status using state-machine validation.
+         * @description Advances the order status using state-machine validation. The order must belong to the admin's tenant (another tenant's order is 404, nothing is written).
+         *     PENDING_PAYMENT -> CANCELLED also releases still-RESERVED inventory reservations (stock returned), releases flash-sale quota and expires PENDING payments in one transaction; if the order left PENDING_PAYMENT concurrently the response is 409 ORDER_STATUS_CHANGED and nothing is written.
+         *     PAID -> CANCELLED only changes the status (committed stock is not restocked; refund and restock are manual). Every cancellation emits order.canceled (source "admin") after commit.
          */
         patch: {
             parameters: {
@@ -3755,14 +3795,14 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Order not found */
+                /** @description Order not found (or it belongs to another tenant) */
                 404: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Invalid state transition */
+                /** @description Invalid state transition (INVALID_STATE) or the order left PENDING_PAYMENT during cancellation (ORDER_STATUS_CHANGED) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -5567,12 +5607,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create or reuse a payment intent */
+        /**
+         * Create or reuse a payment intent
+         * @description Intent creation is serialised per order with a Redis lock (`lock:payment-intent:<tenant>:<orderId>`): concurrent calls for the same order wait for the first one and then reuse its `PENDING` intent instead of creating a second one. If the lock store (Redis) is unavailable the call proceeds without the lock (fail open, the behaviour before the lock existed); this is logged and counted in `toko_lock_fail_open_total{scope="payment_intent"}`.
+         */
         post: {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Optional client-generated key (e.g. a UUID) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key gets `409 IDEMPOTENT_REPLAY` without being processed, **except** that a 5xx response releases the key immediately, so the same key may be reused to retry a failed request (a handler panic, which ends as a 500, also releases it). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
+                    /** @description Optional client-generated key (e.g. a UUID, or `payment-intent:<orderId>:<uuid>`) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key while the first is still in flight, or after it succeeded (status < 400), gets `409 IDEMPOTENT_REPLAY` without being processed. Any response with status >= 400 (4xx or 5xx) releases the key immediately, so the same key may be reused to retry a failed or refused request (a handler panic, which ends as a 500, also releases it). When the idempotency store (Redis) is unavailable the request is served without idempotency (fail open; counted in `toko_idempotency_fail_open_total`). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                 };
                 path?: never;
@@ -5616,7 +5659,10 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description INVALID_STATE - the order is no longer pending_payment (expired, cancelled or paid), including when that happened during the provider call */
+                /**
+                 * @description The order cannot take a payment now (the check also runs under the order row lock after the provider call, so an order that expired, was cancelled or was paid meanwhile gets no live payment link). `RESERVATION_EXPIRED`: the order is `EXPIRED` (the checkout-expiry job or a provider expiry released its stock); the customer must order again. `ORDER_NOT_PAYABLE`: the order is paid, cancelled or otherwise not `PENDING_PAYMENT`. `INTENT_IN_PROGRESS`: another request is creating the intent for this order and did not finish within about 20 seconds; retry after a few seconds (the retry reuses the intent that request created).
+                 *     `IDEMPOTENT_REPLAY`: a request with the same `Idempotency-Key` is still in flight or already succeeded (see the `Idempotency-Key` parameter).
+                 */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -5772,11 +5818,15 @@ export interface paths {
         /**
          * Shipping webhook receiver (idempotent)
          * @description Courier callback that appends a shipment event and updates shipment status. Payload may be sent as JSON or query parameters. Idempotent via Redis replay protection.
+         *     Authenticated by the shared secret SHIPPING_WEBHOOK_SECRET in the X-Webhook-Secret header, checked before replay protection. When the secret is not configured, requests are accepted only with APP_ENV=development (logged as a warning) and rejected with 401 in every other environment.
          */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Shared courier secret (SHIPPING_WEBHOOK_SECRET). Required whenever the secret is configured, and outside development. */
+                    "X-Webhook-Secret"?: string;
+                };
                 path: {
                     /** @description Courier identifier (e.g. jne, sicepat) */
                     courier: string;
@@ -5798,6 +5848,13 @@ export interface paths {
                 };
                 /** @description Invalid request or unrecognised status */
                 400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Missing or wrong X-Webhook-Secret (UNAUTHORIZED), or no secret configured outside development */
+                401: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -5905,19 +5962,26 @@ export interface paths {
         put?: never;
         /**
          * Payment webhook receiver
-         * @description Payment provider callback that verifies the provider signature and updates the order payment status. Request body and signature header are provider-specific.
-         *     Locks the order first; payment rows and events change only on real state transitions (idempotent retries).
-         *     A PAID callback for an EXPIRED/CANCELLED order records the payment as PAID, leaves the order unchanged,
-         *     emits the ops-only payment.late event and returns 204. Provider EXPIRED moves a pending order to EXPIRED.
-         *     The replay key is kept only for successful (2xx) requests.
+         * @description Payment provider callback. The signature is verified from the request body
+         *     (for Midtrans: `signature_key`, plain SHA-512, see `PaymentWebhookPayload`); no
+         *     signature header is read. The settlement transaction locks the order row first;
+         *     payment rows and events change only on real state transitions, so provider
+         *     retries and duplicates (Midtrans capture + settlement) are idempotent. A PAID
+         *     callback for an order that is no longer PENDING_PAYMENT (EXPIRED, CANCELLED, or a
+         *     second payment for a PAID order) records the payment as PAID, leaves the order
+         *     unchanged, emits the ops-only `payment.late` event and returns 204; the payment is
+         *     then listed by `GET /api/v1/admin/payments/refund-needed`. Provider EXPIRED moves a
+         *     pending order to EXPIRED and releases its stock. Refund notifications, and any
+         *     notification for a payment already (partially) refunded, are recorded as payment
+         *     events only and change nothing else (`REFUNDED` is terminal; it is set by the admin
+         *     refund flow or `POST /api/v1/admin/payments/{id}/mark-refunded`). The voucher is
+         *     settled in the same transaction. The replay key is kept only for successful (2xx)
+         *     requests.
          */
         post: {
             parameters: {
                 query?: never;
-                header?: {
-                    /** @description Provider-specific signature header (name varies by provider) */
-                    "X-Signature"?: string;
-                };
+                header?: never;
                 path: {
                     /** @description Payment provider key (e.g. midtrans, xendit) */
                     provider: string;
@@ -5930,42 +5994,53 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Webhook processed (including no-op duplicates and late payments) */
+                /**
+                 * @description Webhook processed (no body). Also returned for no-op duplicates, late payments
+                 *     (`payment.late`, see above) and refund notifications recorded as events only.
+                 */
                 204: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Invalid body, order identifier or amount mismatch */
+                /** @description `INVALID_BODY` | `WEBHOOK_INVALID` | `INVALID_ORDER_ID` | `AMOUNT_MISMATCH` */
                 400: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
                 };
-                /** @description Signature verification failed */
+                /** @description `INVALID_SIGNATURE`: signature verification failed */
                 401: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
                 };
-                /** @description Provider not supported, order not found or payment not found */
+                /** @description `PROVIDER_NOT_SUPPORTED` | `ORDER_NOT_FOUND` | `PAYMENT_NOT_FOUND` */
                 404: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
                 };
-                /** @description Duplicate webhook (REPLAY) */
+                /** @description `REPLAY`: duplicate delivery */
                 409: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
                 };
-                /** @description Server error */
+                /** @description Server error (the replay key is released so the provider retries) */
                 500: {
                     headers: {
                         [name: string]: unknown;
@@ -8011,6 +8086,160 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/payments/refund-needed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List payments needing a manual refund (admin)
+         * @description For each order of the caller's tenant, the latest payment (newest createdAt, then id) when it is PAID while the order is not in PAID, PACKED, SHIPPED, OUT_FOR_DELIVERY or DELIVERED (the REFUND_PENDING rule), i.e. late payments (the payment.late event). Ordered by paidAt descending. Requires `refunds:write`.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Refund-needed payment page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AdminRefundNeededPayment"][];
+                            pagination: components["schemas"]["Pagination"];
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Server error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/payments/{id}/mark-refunded": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a refund-needed payment as refunded (admin)
+         * @description Manual operations action: no provider refund is triggered. Moves a payment of the refund-needed set (see GET /api/v1/admin/payments/refund-needed) from PAID to REFUNDED and records a payment event (admin.mark_refunded) in the same transaction; refundedAmount is set to the paid amount. Requires `refunds:write`. Audited as payment.mark_refunded with tenantId, orderId and amount in the metadata. REFUNDED is terminal for the payment webhook.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Payment ID */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Payment marked refunded */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                orderId: string;
+                                /** @enum {string} */
+                                status: "refunded";
+                            };
+                        };
+                    };
+                };
+                /** @description Invalid payment ID */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Route not found. An unknown or other-tenant payment ID answers 409 NOT_REFUNDABLE. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description NOT_REFUNDABLE - the payment is not in the refund-needed set */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/orders/{id}/invoice": {
         parameters: {
             query?: never;
@@ -8677,7 +8906,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Optional client-generated key (e.g. a UUID) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key gets `409 IDEMPOTENT_REPLAY` without being processed, **except** that a 5xx response releases the key immediately, so the same key may be reused to retry a failed request (a handler panic, which ends as a 500, also releases it). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
+                    /** @description Optional client-generated key (e.g. a UUID, or `payment-intent:<orderId>:<uuid>`) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key while the first is still in flight, or after it succeeded (status < 400), gets `409 IDEMPOTENT_REPLAY` without being processed. Any response with status >= 400 (4xx or 5xx) releases the key immediately, so the same key may be reused to retry a failed or refused request (a handler panic, which ends as a 500, also releases it). When the idempotency store (Redis) is unavailable the request is served without idempotency (fail open; counted in `toko_idempotency_fail_open_total`). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                 };
                 path: {
@@ -9178,7 +9407,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Optional client-generated key (e.g. a UUID) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key gets `409 IDEMPOTENT_REPLAY` without being processed, **except** that a 5xx response releases the key immediately, so the same key may be reused to retry a failed request (a handler panic, which ends as a 500, also releases it). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
+                    /** @description Optional client-generated key (e.g. a UUID, or `payment-intent:<orderId>:<uuid>`) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key while the first is still in flight, or after it succeeded (status < 400), gets `409 IDEMPOTENT_REPLAY` without being processed. Any response with status >= 400 (4xx or 5xx) releases the key immediately, so the same key may be reused to retry a failed or refused request (a handler panic, which ends as a 500, also releases it). When the idempotency store (Redis) is unavailable the request is served without idempotency (fail open; counted in `toko_idempotency_fail_open_total`). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
                     "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                 };
                 path: {
@@ -10348,6 +10577,30 @@ export interface components {
              */
             parentId?: string | null;
         };
+        AdminRefundNeededPayment: {
+            /**
+             * Format: uuid
+             * @description Payment ID
+             */
+            id: string;
+            /** Format: uuid */
+            orderId: string;
+            orderNumber?: string;
+            /** @description Payment provider key, e.g. midtrans, xendit, stub */
+            provider: string;
+            amount: number;
+            /**
+             * @description Lowercase order status; always outside the paid lineage.
+             * @enum {string}
+             */
+            orderStatus: "pending_payment" | "cancelled";
+            /**
+             * Format: date-time
+             * @description When the payment became PAID (its last update)
+             */
+            paidAt: string;
+            customerEmail?: string;
+        };
         AdminOrderSummary: {
             /** Format: uuid */
             id: string;
@@ -10658,10 +10911,10 @@ export interface components {
         };
         PaymentStatus: {
             /**
-             * @description Consolidated payment status (uppercase). `PARTIALLY_REFUNDED`: part of the paid amount was refunded; `REFUNDED`: all of it. Only the admin refund flow sets these; refund webhooks are recorded as payment events and do not change the status.
+             * @description Consolidated payment status (uppercase). `PARTIALLY_REFUNDED`: part of the paid amount was refunded; `REFUNDED`: all of it. Only the admin refund flows set these; refund webhooks are recorded as payment events and do not change the status. `REFUND_PENDING`: the provider reported the payment as paid but the order could not be settled (a late payment for an expired or cancelled order); the payment must be refunded (see `GET /api/v1/admin/payments/refund-needed`).
              * @enum {string}
              */
-            status: "PENDING" | "PAID" | "FAILED" | "EXPIRED" | "PARTIALLY_REFUNDED" | "REFUNDED";
+            status: "PENDING" | "PAID" | "FAILED" | "EXPIRED" | "PARTIALLY_REFUNDED" | "REFUNDED" | "REFUND_PENDING";
         };
         AnalyticsSalesDay: {
             /**
@@ -11524,7 +11777,8 @@ export interface components {
             occurredAt?: string | null;
         };
         /**
-         * @description Provider-specific payload. The example below is for Midtrans.
+         * @description Provider-specific payload. The documented fields are the Midtrans ones;
+         *     `signature_key = SHA512(order_id + status_code + gross_amount + ServerKey)`.
          * @example {
          *       "transaction_id": "xxx",
          *       "order_id": "ORD-20251207-001",
@@ -11534,6 +11788,17 @@ export interface components {
          *     }
          */
         PaymentWebhookPayload: {
+            /** @description Order identifier sent when the intent was created */
+            order_id?: string;
+            /** @example 200 */
+            status_code?: string;
+            /** @description Amount as a decimal string; must equal the payment amount */
+            gross_amount?: string;
+            /** @description SHA512(order_id + status_code + gross_amount + ServerKey), hex */
+            signature_key?: string;
+            /** @description e.g. capture, settlement, pending, deny, cancel, expire, refund */
+            transaction_status?: string;
+        } & {
             [key: string]: unknown;
         };
         Notification: {
@@ -11567,6 +11832,15 @@ export interface components {
         };
     };
     responses: {
+        /** @description `IDEMPOTENT_REPLAY`: a request with the same `Idempotency-Key` is still in flight or already succeeded. */
+        IdempotentReplay: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ApiError"];
+            };
+        };
         /** @description Malformed JSON, unknown field, empty items, or more than 500 items (`TOO_MANY_ROWS`). Nothing written. */
         BulkBadRequest: {
             headers: {
@@ -11631,7 +11905,7 @@ export interface components {
          */
         ReportTo: string;
         ReportFormat: "json" | "csv";
-        /** @description Optional client-generated key (e.g. a UUID) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key gets `409 IDEMPOTENT_REPLAY` without being processed, **except** that a 5xx response releases the key immediately, so the same key may be reused to retry a failed request (a handler panic, which ends as a 500, also releases it). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
+        /** @description Optional client-generated key (e.g. a UUID, or `payment-intent:<orderId>:<uuid>`) that makes a write safe to resend. Without the header the request is processed normally. Within `IDEMPOTENCY_TTL_SEC` (default 600 s) a request repeating a key while the first is still in flight, or after it succeeded (status < 400), gets `409 IDEMPOTENT_REPLAY` without being processed. Any response with status >= 400 (4xx or 5xx) releases the key immediately, so the same key may be reused to retry a failed or refused request (a handler panic, which ends as a 500, also releases it). When the idempotency store (Redis) is unavailable the request is served without idempotency (fail open; counted in `toko_idempotency_fail_open_total`). Keys are global (not scoped per user or route): generate a fresh one per logical operation. */
         IdempotencyKey: string;
     };
     requestBodies: never;

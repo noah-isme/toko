@@ -18,6 +18,7 @@
     "api:sync": "cp ../toko-api/openapi.yaml openapi.yaml",
     "api:generate": "openapi-typescript openapi.yaml -o src/lib/api/generated/schema.d.ts",
     "api:check": "pnpm api:generate && git diff --exit-code --stat src/lib/api/generated/schema.d.ts",
+    "api:drift": "bash scripts/check-openapi-drift.sh",
     "deployment:validate": "node scripts/validate-deployment-env.mjs",
     "test": "vitest run",
     "test:ci": "vitest run --reporter=dot --pool=forks --maxWorkers=2",

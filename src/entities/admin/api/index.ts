@@ -17,6 +17,7 @@ import { adminInventoryApi } from './inventory';
 import { adminOrdersApi } from './orders';
 import { adminProductsApi } from './products';
 import { adminQueueApi } from './queue';
+import { adminRefundsApi } from './refunds';
 import { adminReportsApi } from './reports';
 import { adminSettingsApi } from './settings';
 import { adminStaffApi } from './staff';
@@ -30,6 +31,7 @@ export const adminApi = {
   ...adminProductsApi,
   ...adminTaxonomyApi,
   ...adminOrdersApi,
+  ...adminRefundsApi,
   ...adminVouchersApi,
   ...adminFlashSalesApi,
   ...adminAnalyticsApi,

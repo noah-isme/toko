@@ -20,7 +20,7 @@ import {
 } from './admin-catalog';
 import { isAdminRequest, tokenTenantRole } from './auth';
 import { isRevenueOrder, resolveReports } from './reports';
-import { adminStore, type AdminStore } from './session';
+import { adminStore, sessionValue, type AdminStore } from './session';
 import { adminRoutePermission, effectiveTenantRole, ROLE_PERMISSIONS, resolveStaff } from './staff';
 import type { MockRequest, MockResult } from './types';
 
@@ -28,6 +28,7 @@ import type {
   AdminOrderStatus,
   AdminProductDetail,
   AdminProductInput,
+  AdminRefundNeededPayment,
 } from '@/entities/admin/types';
 
 /** `AdminOrderStatusPatchRequest`: PENDING_PAYMENT, PAID and EXPIRED are never settable. */
@@ -307,6 +308,55 @@ function resolveOrders(
   return undefined;
 }
 
+/**
+ * Refund-needed payments (`GET /admin/payments/refund-needed`). A fixed fixture;
+ * rows drained with mark-refunded are hidden per mock session so parallel
+ * Playwright workers do not affect each other.
+ */
+const REFUND_NEEDED_PAYMENTS: readonly AdminRefundNeededPayment[] = [
+  {
+    id: 'a1f3c2d4-0000-4000-8000-000000000001',
+    orderId: 'b2e4d3c5-0000-4000-8000-000000000001',
+    orderNumber: 'ORD-20261001-0001',
+    provider: 'midtrans',
+    amount: 249000,
+    orderStatus: 'cancelled',
+    paidAt: '2026-10-01T08:30:00Z',
+    customerEmail: 'budi@example.com',
+  },
+  {
+    id: 'a1f3c2d4-0000-4000-8000-000000000002',
+    orderId: 'b2e4d3c5-0000-4000-8000-000000000002',
+    orderNumber: 'ORD-20261002-0002',
+    provider: 'xendit',
+    amount: 1500000,
+    orderStatus: 'pending_payment',
+    paidAt: '2026-10-02T10:15:00Z',
+    customerEmail: 'siti@example.com',
+  },
+];
+
+function resolvePayments(req: MockRequest, parts: string[]): MockResult | undefined {
+  const refunded = sessionValue('refunded-payments', req.sessionId, () => new Set<string>());
+  if (parts.length === 2 && parts[1] === 'refund-needed' && req.method === 'GET') {
+    const rows = REFUND_NEEDED_PAYMENTS.filter((payment) => !refunded.has(payment.id));
+    return paginate(rows, req.searchParams);
+  }
+  if (parts.length === 3 && parts[2] === 'mark-refunded' && req.method === 'POST') {
+    const id = decodeURIComponent(parts[1]);
+    const payment = REFUND_NEEDED_PAYMENTS.find((entry) => entry.id === id);
+    if (!payment || refunded.has(id)) {
+      return {
+        status: 409,
+        error: { code: 'NOT_REFUNDABLE', message: 'payment is not in the refund-needed set' },
+      };
+    }
+    refunded.add(id);
+    return { data: { id: payment.id, orderId: payment.orderId, status: 'refunded' } };
+  }
+  return undefined;
+}
+
 function analyticsOverview(admin: AdminStore, range: string, settings: Record<string, unknown>) {
   const stats = orderStats(admin);
   const sold = new Map<
@@ -379,6 +429,7 @@ export function resolveAdmin(req: MockRequest): MockResult | undefined {
   let result: MockResult | undefined;
   if (parts[0] === 'products') result = resolveProducts(admin, req, parts);
   else if (parts[0] === 'orders') result = resolveOrders(admin, req, parts);
+  else if (parts[0] === 'payments') result = resolvePayments(req, parts);
   else if (parts[0] === 'reports')
     result = resolveReports(admin, req.method, parts, req.searchParams);
   else if (parts.length === 1 && req.method === 'GET' && parts[0] === 'categories') {

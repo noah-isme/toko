@@ -28,7 +28,10 @@ import { useCartQuery } from '@/entities/cart/hooks';
 import type { ApiError } from '@/entities/checkout/api/client';
 import type { OrderDraft } from '@/entities/checkout/api/hooks';
 import { loadOrderDraft } from '@/entities/checkout/utils/draftStorage';
-import { useCreatePaymentIntentMutation } from '@/entities/payment/api/hooks';
+import {
+  paymentIntentConflictKey,
+  useCreatePaymentIntentMutation,
+} from '@/entities/payment/api/hooks';
 import type { PaymentCreateBody, PaymentIntent, PaymentStatus } from '@/entities/payment/schemas';
 import { queryKeys } from '@/lib/api/queryKeys';
 import { paymentApi } from '@/lib/api/services/payment';
@@ -55,6 +58,8 @@ function CheckoutReviewContent() {
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [failedStatus, setFailedStatus] = useState<PaymentStatus['status'] | null>(null);
+  const [paymentConflict, setPaymentConflict] = useState(false);
+  const [refundPending, setRefundPending] = useState(false);
   const [watcherActive, setWatcherActive] = useState(false);
   const [manualCheckToken, setManualCheckToken] = useState(0);
   const [now, setNow] = useState(() => Date.now());
@@ -139,6 +144,8 @@ function CheckoutReviewContent() {
       }
 
       setPaymentError(null);
+      setPaymentConflict(false);
+      setRefundPending(false);
       setStatusError(null);
       setFailedStatus(null);
       setWatcherActive(false);
@@ -148,7 +155,21 @@ function CheckoutReviewContent() {
         setPaymentIntent(result);
       } catch (error) {
         const apiError = error as ApiError;
+        const code = apiError?.status === 409 ? apiError.error?.code : undefined;
+        if (code === 'IDEMPOTENT_REPLAY') {
+          return;
+        }
+        if (code === 'INTENT_IN_PROGRESS') {
+          setPaymentError(t('review.errors.intentInProgress'));
+          return;
+        }
         setPaymentIntent(null);
+        const conflictKey = paymentIntentConflictKey(apiError);
+        if (conflictKey) {
+          setPaymentConflict(true);
+          setPaymentError(t(`paymentConflict.${conflictKey}`));
+          return;
+        }
         setPaymentError(apiError?.error?.message ?? t('review.errors.intentFailed'));
       }
     },
@@ -226,6 +247,11 @@ function CheckoutReviewContent() {
     router.push(`/checkout/success?orderId=${encodedOrderId}`);
   }, [cartId, orderId, pushToast, queryClient, router, t]);
 
+  const handleStatusRefundPending = useCallback(() => {
+    setWatcherActive(false);
+    setRefundPending(true);
+  }, []);
+
   const handleStatusFailed = useCallback(
     (status: PaymentStatus['status']) => {
       setWatcherActive(false);
@@ -298,6 +324,8 @@ function CheckoutReviewContent() {
             pendingTooLong={pendingTooLong}
             supportLink={supportLink}
             paymentError={paymentError}
+            paymentConflict={paymentConflict}
+            refundPending={refundPending}
           />
 
           {statusError ? (
@@ -323,6 +351,7 @@ function CheckoutReviewContent() {
             manualCheckToken={manualCheckToken}
             onPaid={handleStatusPaid}
             onFailed={handleStatusFailed}
+            onRefundPending={handleStatusRefundPending}
             onError={handleStatusError}
           />
         </div>

@@ -109,6 +109,8 @@ export function adminRoutePermission(
     if (parts[2] === 'confirm-payment') return ['refunds:write'];
   }
   if (resource === 'returns' && parts[2] === 'refund') return ['refunds:write'];
+  // Refund-needed payments: listing and marking them refunded are money operations.
+  if (resource === 'payments') return ['refunds:write'];
   if (resource === 'vouchers' && parts[1] === 'preview') return ['promotions:read'];
   const pair = READ_WRITE[resource];
   if (!pair) return null;

@@ -165,19 +165,16 @@ exports[`mock API route golden responses > auth > auth routes 1`] = `
 {
   "body": {
     "data": {
-      "accessToken": "mock-access-token-12345",
-      "user": {
-        "createdAt": "2026-03-15T09:30:00.000Z",
-        "email": "rina@example.com",
-        "emailVerified": false,
-        "id": "user-123",
-        "name": "Rina",
-      },
+      "createdAt": "2026-03-15T09:30:00.000Z",
+      "email": "rina@example.com",
+      "emailVerified": false,
+      "id": "user-123",
+      "name": "Rina",
     },
   },
   "cacheControl": "private, no-store, max-age=0, must-revalidate",
   "setCookie": [],
-  "status": 200,
+  "status": 201,
 }
 `;
 
@@ -185,19 +182,16 @@ exports[`mock API route golden responses > auth > auth routes 2`] = `
 {
   "body": {
     "data": {
-      "accessToken": "mock-access-token-12345",
-      "user": {
-        "createdAt": "2026-03-15T09:30:00.000Z",
-        "email": "john.doe@example.com",
-        "emailVerified": false,
-        "id": "user-123",
-        "name": "John Doe",
-      },
+      "createdAt": "2026-03-15T09:30:00.000Z",
+      "email": "john.doe@example.com",
+      "emailVerified": false,
+      "id": "user-123",
+      "name": "John Doe",
     },
   },
   "cacheControl": "private, no-store, max-age=0, must-revalidate",
   "setCookie": [],
-  "status": 200,
+  "status": 201,
 }
 `;
 

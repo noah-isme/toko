@@ -1193,7 +1193,9 @@
         "remaining": "Sisa waktu pembayaran: <strong>{countdown}</strong>",
         "deadlineHint": "Pastikan Anda menyelesaikan pembayaran sebelum batas waktu.",
         "contactSupport": "Hubungi CS",
-        "token": "Token pembayaran: <mono>{token}</mono>"
+        "token": "Token pembayaran: <mono>{token}</mono>",
+        "backToCart": "Kembali ke keranjang",
+        "refundPending": "Pembayaran Anda sudah kami terima, tetapi pesanan ini tidak dapat diproses lagi. Dana akan dikembalikan."
       },
       "statusError": {
         "retry": "Coba Lagi",
@@ -1202,7 +1204,8 @@
       "errors": {
         "intentFailed": "Tidak dapat membuat payment intent. Silakan coba lagi.",
         "gatewayUnavailable": "URL pembayaran tidak tersedia. Silakan coba lagi.",
-        "statusFailed": "Pembayaran belum berhasil (status: {status}). Silakan coba lagi."
+        "statusFailed": "Pembayaran belum berhasil (status: {status}). Silakan coba lagi.",
+        "intentInProgress": "Pembayaran untuk pesanan ini sedang diproses. Mohon tunggu beberapa detik, lalu coba lagi."
       },
       "toast": {
         "paid": "Pembayaran berhasil",
@@ -1295,7 +1298,9 @@
       "progressDescription": "Menghubungkan ke penyedia pembayaran.",
       "ready": "Pembayaran siap dilanjutkan",
       "readyDescription": "Buka halaman pembayaran untuk menyelesaikan transaksi.",
-      "error": "Gagal membuat pembayaran"
+      "error": "Gagal membuat pembayaran",
+      "inProgress": "Pembayaran sedang diproses",
+      "inProgressDescription": "Pembayaran untuk pesanan ini sedang diproses. Mohon tunggu beberapa detik."
     },
     "address": {
       "book": {
@@ -1432,6 +1437,10 @@
         "notFound": "Lokasi tidak ditemukan",
         "clickHint": "Klik peta untuk pin poin"
       }
+    },
+    "paymentConflict": {
+      "reservationExpired": "Stok untuk pesanan ini sudah tidak dipesan. Silakan pesan ulang dari keranjang.",
+      "orderNotPayable": "Pesanan ini tidak dapat dibayar lagi."
     }
   },
   "auth": {
@@ -1478,7 +1487,8 @@
       "forgotPassword": "Lupa password?",
       "submit": "Masuk",
       "submitting": "Sedang masuk...",
-      "noAccount": "Belum punya akun? <register>Daftar</register>"
+      "noAccount": "Belum punya akun? <register>Daftar</register>",
+      "registered": "Akun berhasil dibuat, silakan masuk."
     },
     "register": {
       "eyebrow": "Mulai koleksi Anda",
@@ -2379,6 +2389,7 @@
         "vouchers": "Voucher",
         "flashSales": "Flash Sale",
         "returns": "Retur",
+        "refunds": "Refund",
         "support": "Dukungan",
         "analytics": "Analitik",
         "reports": "Laporan",
@@ -2940,6 +2951,31 @@
         "REFUNDED": "Dana Dikembalikan",
         "CANCELLED": "Dibatalkan"
       }
+    },
+    "refunds": {
+      "title": "Refunds",
+      "description": "Pembayaran yang diterima untuk pesanan yang tidak bisa diproses. Refund dilakukan manual di penyedia pembayaran, lalu tandai di sini.",
+      "needsRefund": "Perlu direfund",
+      "loading": "Memuat pembayaran...",
+      "empty": "Tidak ada pembayaran yang perlu direfund",
+      "columns": {
+        "orderNumber": "Nomor Pesanan",
+        "amount": "Jumlah",
+        "orderStatus": "Status Pesanan",
+        "paidAt": "Dibayar pada",
+        "email": "Email"
+      },
+      "orderStatus": {
+        "pending_payment": "Menunggu Pembayaran",
+        "cancelled": "Dibatalkan"
+      },
+      "markRefunded": "Tandai sudah direfund",
+      "markedTitle": "Pembayaran ditandai sudah direfund",
+      "markedDescription": "Pesanan {order}",
+      "markFailed": "Gagal menandai refund",
+      "confirmTitle": "Tandai sudah direfund?",
+      "confirmDescription": "Pesanan <strong>{order}</strong> sebesar <strong>{amount}</strong>. Tindakan ini tidak mengirim refund ke penyedia pembayaran; pastikan dana sudah dikembalikan secara manual.",
+      "confirm": "Ya, tandai sudah direfund"
     },
     "support": {
       "title": "Dukungan",

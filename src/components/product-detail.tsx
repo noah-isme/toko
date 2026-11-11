@@ -107,7 +107,9 @@ function ProductDetailContent({ slug }: ProductDetailProps) {
       block: 'center',
     });
     variantPickerElement
-      .querySelector<HTMLButtonElement>('button[aria-pressed="true"], button:not([data-state="sold-out"])')
+      .querySelector<HTMLButtonElement>(
+        'button[aria-pressed="true"], button:not([data-state="sold-out"])',
+      )
       ?.focus({ preventScroll: true });
   };
 

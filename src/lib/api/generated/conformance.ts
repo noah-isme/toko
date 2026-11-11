@@ -16,10 +16,12 @@
  * expects. Client types may legitimately be looser (extra optional fields), but
  * anything the client requires must exist on the wire with a compatible type.
  */
-import type { components } from './schema';
+import type { components, paths } from './schema';
 
 import type {
+  AdminMarkRefundedResult,
   AdminPermission,
+  AdminRefundNeededPayment,
   RoleDefinition,
   StaffMember,
   StaffRole,
@@ -28,6 +30,7 @@ import type { AlertSubscription } from '@/entities/alerts/types';
 import type {
   ApiAddressResponse,
   ApiProduct,
+  AuthResponse,
   Brand,
   CartItem,
   Category,
@@ -60,6 +63,18 @@ type _PaginationMatches = Expect<IsExactly<Required<Wire['Pagination']>, Paginat
 // Auth
 // ---------------------------------------------------------------------------
 type _UserSatisfiesClient = Expect<IsAssignable<Wire['User'], User>>;
+
+// POST /auth/register answers 201 `{ data: User }` (no tokens). A client that
+// types it as AuthResponse reads `accessToken` as undefined, so pin both sides.
+type _RegisterData = NonNullable<
+  NonNullable<
+    paths['/api/v1/auth/register']['post']['responses']['201']['content']['application/json']['data']
+  >
+>;
+type _RegisterReturnsUser = Expect<IsAssignable<_RegisterData, User>>;
+type _RegisterIsNotAuthResponse = Expect<
+  IsAssignable<AuthResponse, _RegisterData> extends true ? false : true
+>;
 
 // The client's role/permission vocabularies must match the documented enums
 // exactly, so a role or permission added on either side fails the build.
@@ -94,6 +109,29 @@ type _CartItemMatches = Expect<IsExactly<Required<Wire['CartItem']>, Required<Ca
 type _AddressSatisfiesClient = Expect<
   IsAssignable<Wire['Address'], Omit<ApiAddressResponse, 'createdAt' | 'updatedAt'>>
 >;
+
+// ---------------------------------------------------------------------------
+// Admin: payments needing refund
+//
+// The /admin/refunds page renders the list item and the mark-refunded result
+// straight from the wire, so pin the hand-written types to the generated
+// response shapes in both directions (field names, optionality and the
+// lowercase orderStatus union).
+// ---------------------------------------------------------------------------
+type _RefundNeededItem = NonNullable<
+  paths['/api/v1/admin/payments/refund-needed']['get']['responses']['200']['content']['application/json']['data']
+>[number];
+type _RefundNeededItemIsSchema = Expect<
+  IsExactly<_RefundNeededItem, Wire['AdminRefundNeededPayment']>
+>;
+type _RefundNeededMatches = Expect<IsExactly<_RefundNeededItem, AdminRefundNeededPayment>>;
+type _RefundNeededKeysMatch = Expect<
+  IsExactly<Required<_RefundNeededItem>, Required<AdminRefundNeededPayment>>
+>;
+type _MarkRefundedData = NonNullable<
+  paths['/api/v1/admin/payments/{id}/mark-refunded']['post']['responses']['200']['content']['application/json']['data']
+>;
+type _MarkRefundedMatches = Expect<IsExactly<_MarkRefundedData, AdminMarkRefundedResult>>;
 
 // ---------------------------------------------------------------------------
 // Product alerts

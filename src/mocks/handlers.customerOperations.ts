@@ -3,6 +3,8 @@ import { HttpResponse, http } from 'msw';
 import { mockFaker as faker } from './factories/faker';
 import { apiPath } from './utils';
 
+import type { AdminRefundNeededPayment } from '@/entities/admin/types';
+
 type MockReturn = {
   id: string;
   orderId: string;
@@ -77,6 +79,43 @@ const mockMessages: Record<string, MockMessage[]> = {
     },
   ],
 };
+
+// Payments needing refund (GET /admin/payments/refund-needed). Shape mirrors the
+// backend's AdminRefundNeededPayment DTO; reset per test with
+// resetMockRefundNeededPayments().
+const initialRefundNeededPayments: AdminRefundNeededPayment[] = [
+  {
+    id: 'a1f3c2d4-0000-4000-8000-000000000001',
+    orderId: 'b2e4d3c5-0000-4000-8000-000000000001',
+    orderNumber: 'ORD-20261001-0001',
+    provider: 'midtrans',
+    amount: 249000,
+    orderStatus: 'cancelled',
+    paidAt: '2026-10-01T08:30:00Z',
+    customerEmail: 'budi@example.com',
+  },
+  {
+    id: 'a1f3c2d4-0000-4000-8000-000000000002',
+    orderId: 'b2e4d3c5-0000-4000-8000-000000000002',
+    orderNumber: 'ORD-20261002-0002',
+    provider: 'xendit',
+    amount: 1500000,
+    orderStatus: 'pending_payment',
+    paidAt: '2026-10-02T10:15:00Z',
+    customerEmail: 'siti@example.com',
+  },
+];
+export const mockRefundNeededPayments: AdminRefundNeededPayment[] = initialRefundNeededPayments.map(
+  (payment) => ({ ...payment }),
+);
+
+export function resetMockRefundNeededPayments() {
+  mockRefundNeededPayments.splice(
+    0,
+    mockRefundNeededPayments.length,
+    ...initialRefundNeededPayments.map((payment) => ({ ...payment })),
+  );
+}
 
 function ticketMessages(ticketId: string) {
   return mockMessages[ticketId] ?? [];
@@ -203,6 +242,35 @@ export const customerOperationsHandlers = [
     item.updatedAt = new Date().toISOString();
     return HttpResponse.json({
       data: { id: faker.string.uuid(), returnId: item.id, status: 'SUCCEEDED' },
+    });
+  }),
+  http.get(apiPath('/admin/payments/refund-needed'), ({ request }) => {
+    const url = new URL(request.url);
+    const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+    const perPage = Math.max(1, Number(url.searchParams.get('limit')) || 20);
+    const start = (page - 1) * perPage;
+    return HttpResponse.json({
+      data: mockRefundNeededPayments.slice(start, start + perPage),
+      pagination: { page, perPage, totalItems: mockRefundNeededPayments.length },
+    });
+  }),
+  http.post(apiPath('/admin/payments/:paymentId/mark-refunded'), ({ params }) => {
+    const index = mockRefundNeededPayments.findIndex(
+      (entry) => entry.id === String(params.paymentId),
+    );
+    if (index === -1)
+      return HttpResponse.json(
+        {
+          error: {
+            code: 'NOT_REFUNDABLE',
+            message: 'payment is not in the refund-needed set',
+          },
+        },
+        { status: 409 },
+      );
+    const [payment] = mockRefundNeededPayments.splice(index, 1);
+    return HttpResponse.json({
+      data: { id: payment.id, orderId: payment.orderId, status: 'refunded' },
     });
   }),
   http.get(apiPath('/admin/support/tickets'), () => HttpResponse.json({ data: mockTickets })),
