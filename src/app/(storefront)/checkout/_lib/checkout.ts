@@ -1,4 +1,3 @@
-import type { CartTotalsPreview } from '@/entities/cart/cache';
 import type { ShippingOption } from '@/entities/checkout/api/hooks';
 import type { PaymentMethod } from '@/lib/api/types';
 import {
@@ -13,14 +12,6 @@ type CartLineLike = {
   quantity: number;
   maxQuantity?: number;
   availableStock?: number;
-};
-
-export type CheckoutTotals = {
-  subtotal: number;
-  discount: number;
-  tax: number;
-  shipping: number;
-  total: number;
 };
 
 export type CheckoutStepDraft = {
@@ -90,55 +81,52 @@ export function parseCheckoutStepDraft(raw: string): CheckoutStepDraft | null {
   }
 }
 
-export function computeCheckoutTotals({
-  promoTotals,
-  cartSubtotal,
-  shippingCost,
-}: {
-  promoTotals?: CartTotalsPreview;
-  cartSubtotal?: number;
-  shippingCost?: number;
-}): CheckoutTotals {
-  const subtotal = promoTotals?.subtotal ?? cartSubtotal ?? 0;
-  const discount = promoTotals?.discount ?? 0;
-  const shipping = promoTotals?.shipping ?? shippingCost ?? 0;
-  const taxBase = Math.max(0, subtotal - discount);
-  const tax = promoTotals?.tax ?? Math.round(taxBase * 0.11);
-  const total = promoTotals?.total ?? subtotal - discount + tax + shipping;
-
-  return {
-    subtotal,
-    discount,
-    tax,
-    shipping,
-    total,
-  };
-}
-
-/** Proceed rule for "Bayar Sekarang": base checkout rule, then a payment-method requirement. */
+/**
+ * Proceed rule for "Bayar Sekarang": base checkout rule, then a payment method, then a server
+ * draft for the current selection (totals come only from `POST /checkout/draft`), then a payable
+ * total (the API refuses a total of 0 or less with `ORDER_TOTAL_NOT_PAYABLE`).
+ */
 export function getProceedRule({
   hasAddress,
   hasShippingOption,
   hasPaymentMethod,
   isProcessing,
+  hasDraft = true,
+  draftTotal,
 }: {
   hasAddress: boolean;
   hasShippingOption: boolean;
   hasPaymentMethod: boolean;
   isProcessing: boolean;
+  hasDraft?: boolean;
+  draftTotal?: number;
 }): DisabledRuleResult {
   const baseProceedRule = getCheckoutProceedRule({ hasAddress, hasShippingOption, isProcessing });
-  return normalizeDisabledMessage(
-    baseProceedRule.disabled
-      ? baseProceedRule
-      : !hasPaymentMethod
-        ? {
-            disabled: true,
-            reasonCode: 'missing-payment-method',
-            message: 'Pilih metode pembayaran terlebih dahulu',
-          }
-        : baseProceedRule,
-  );
+  if (baseProceedRule.disabled) {
+    return normalizeDisabledMessage(baseProceedRule);
+  }
+  if (!hasPaymentMethod) {
+    return {
+      disabled: true,
+      reasonCode: 'missing-payment-method',
+      message: 'Pilih metode pembayaran terlebih dahulu',
+    };
+  }
+  if (!hasDraft) {
+    return {
+      disabled: true,
+      reasonCode: 'missing-order-draft',
+      message: 'Menghitung total pesanan…',
+    };
+  }
+  if (draftTotal !== undefined && draftTotal <= 0) {
+    return {
+      disabled: true,
+      reasonCode: 'total-not-payable',
+      message: 'Total pesanan Rp0 tidak dapat dibayar.',
+    };
+  }
+  return baseProceedRule;
 }
 
 /** Keys under `checkout.rules.proceed`, by disabled-rule reason. */
@@ -147,6 +135,8 @@ export type ProceedRuleMessageKey =
   | 'missingAddress'
   | 'missingShippingOption'
   | 'missingPaymentMethod'
+  | 'missingDraft'
+  | 'totalNotPayable'
   | 'fallback';
 
 /** Keys under `checkout.rules.payNow`, by disabled-rule reason. */
@@ -161,6 +151,8 @@ const PROCEED_RULE_MESSAGE_KEYS: Partial<Record<DisabledReasonCode, ProceedRuleM
   'missing-address': 'missingAddress',
   'missing-shipping-option': 'missingShippingOption',
   'missing-payment-method': 'missingPaymentMethod',
+  'missing-order-draft': 'missingDraft',
+  'total-not-payable': 'totalNotPayable',
 };
 
 const PAY_NOW_RULE_MESSAGE_KEYS: Partial<Record<DisabledReasonCode, PayNowRuleMessageKey>> = {

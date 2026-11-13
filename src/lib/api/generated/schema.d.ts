@@ -3106,7 +3106,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Shipping quote */
+        /**
+         * Shipping quote
+         * @description Returns the provider's rates for the cart's destination and one courier.
+         *     Rates come from the same server-side quoter (and 15-minute cache) that
+         *     checkout and the checkout draft use, so a quoted cost is the cost
+         *     checkout charges. The package weight is a server setting.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -3117,9 +3123,61 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Destination city */
+                        destination: string;
+                        /**
+                         * @description Courier code (jne, pos, tiki, sicepat, jnt). Required; there is no
+                         *     default (an empty courier is 400, it no longer falls back to jne).
+                         */
+                        courier: string;
+                        /**
+                         * @deprecated
+                         * @description Deprecated and ignored. The server uses its configured default weight.
+                         */
+                        weightGram?: number;
+                    };
+                };
+            };
             responses: {
+                /** @description Rates for the courier */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Missing destination, unsupported or empty courier, invalid cart id */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Cart not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
                 409: components["responses"]["IdempotentReplay"];
+                /** @description `SHIPPING_ERROR`: the shipping provider failed */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description `UNAVAILABLE`: no shipping provider is configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         delete?: never;
@@ -3204,6 +3262,15 @@ export interface paths {
          * @description Creates an order from the user's cart, resolves the shipping address by ID,
          *     generates a human-readable order number, and opens a payment intent with the
          *     configured provider (Midtrans/Xendit).
+         *
+         *     Shipping is priced on the server: the cost is quoted again from the
+         *     address row's city and `shippingService` (`<courier>-<service>`), and
+         *     that price is what the order is charged. `shippingCost` is optional and
+         *     only asserts the cost the shopper saw; a different value is refused
+         *     with 409 `SHIPPING_COST_CHANGED`, never used. The created order's
+         *     `shipping_option` JSON is `{courier, service, etd, cost}` where
+         *     `service` is the provider's value (e.g. `REG`), not the request's
+         *     `jne-reg` id.
          */
         post: {
             parameters: {
@@ -3232,12 +3299,22 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Invalid request (missing fields, invalid paymentMethod, negative shippingCost) */
+                /**
+                 * @description Invalid request (missing fields, invalid paymentMethod).
+                 *
+                 *     `SHIPPING_SERVICE_INVALID`: `shippingService` has no courier prefix
+                 *     or names an unknown courier or service. `details: {shippingService}`.
+                 *
+                 *     `BAD_REQUEST`: also returned when the shipping address has an empty
+                 *     city (shipping cannot be quoted).
+                 */
                 400: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
                 };
                 /** @description Authentication required */
                 401: {
@@ -3258,6 +3335,15 @@ export interface paths {
                  *
                  *     `IDEMPOTENT_REPLAY`: a request with the same `Idempotency-Key` is
                  *     still in flight or already succeeded.
+                 *
+                 *     `SHIPPING_COST_CHANGED`: `shippingCost` was sent and differs from
+                 *     the server's quote. Nothing is ordered; re-quote and show the new
+                 *     price. `details: {expected, actual}` (`expected` is the value the
+                 *     client sent, `actual` the server rate). Negative values land here
+                 *     too.
+                 *
+                 *     `ORDER_TOTAL_NOT_PAYABLE`: the computed total is 0 or less. No row
+                 *     is written. `details: {total}`.
                  */
                 409: {
                     headers: {
@@ -3269,6 +3355,25 @@ export interface paths {
                 };
                 /** @description Address not found, cart empty, or tenant missing */
                 500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /**
+                 * @description `SHIPPING_UNAVAILABLE`: the shipping provider failed. There is no
+                 *     fallback to the client's value. Retryable, `details: {retryable: true}`.
+                 */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description `UNAVAILABLE`: no shipping provider is configured */
+                503: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3291,7 +3396,16 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Preview checkout totals before creating an order */
+        /**
+         * Preview checkout totals before creating an order
+         * @description Same request as `POST /checkout`. Shipping is quoted on the server;
+         *     `shippingCost` is ignored here (the draft always returns the server's
+         *     rate in `shippingOption.cost` and `totals.shipping`), so a stale value
+         *     never fails the preview. `shippingOption` is `{id, courier, service,
+         *     etd, cost}`: `id` echoes the request's `shippingService`, `service` is
+         *     the quoted provider service (e.g. `REG`). A total of 0 or less is still
+         *     returned (checkout refuses it with `ORDER_TOTAL_NOT_PAYABLE`).
+         */
         post: {
             parameters: {
                 query?: never;
@@ -3315,7 +3429,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Invalid checkout draft */
+                /** @description Invalid checkout draft: missing fields, `SHIPPING_SERVICE_INVALID`, or an address with an empty city (`BAD_REQUEST`) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3330,6 +3444,20 @@ export interface paths {
                     content?: never;
                 };
                 409: components["responses"]["IdempotentReplay"];
+                /** @description `SHIPPING_UNAVAILABLE`: the shipping provider failed (retryable) */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description `UNAVAILABLE`: no shipping provider is configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         delete?: never;
@@ -10635,6 +10763,11 @@ export interface components {
             shippingAddress: {
                 [key: string]: unknown;
             };
+            /**
+             * @description Stored at checkout from the server quote: `{courier, service,
+             *     etd, cost}`, where `service` is the provider's value (e.g.
+             *     `REG`). Older orders may carry the client-supplied shape.
+             */
             shippingOption: {
                 [key: string]: unknown;
             };
@@ -10843,10 +10976,20 @@ export interface components {
              * @description ID of the user's saved shipping address (must belong to the authenticated user)
              */
             shippingAddressId: string;
-            /** @description Shipping service code (e.g. jne-reg) */
+            /**
+             * @description Shipping service id `<courier>-<service>` (e.g. jne-reg), as built
+             *     from a shipping quote. The server prices it; unknown values are
+             *     400 `SHIPPING_SERVICE_INVALID`.
+             */
             shippingService: string;
-            /** @description Shipping cost in IDR */
-            shippingCost: number;
+            /**
+             * @description Optional. The shipping cost in IDR the shopper was shown (the
+             *     expected cost). It is never charged: the server quotes the rate
+             *     itself. On `POST /checkout`, a value that differs from the server
+             *     rate is 409 `SHIPPING_COST_CHANGED` with `details: {expected,
+             *     actual}`. Ignored by `POST /checkout/draft`.
+             */
+            shippingCost?: number;
             /**
              * @description Payment method for the order
              * @enum {string}

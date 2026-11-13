@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { z } from 'zod';
 
@@ -29,12 +29,13 @@ const shippingQuoteInputSchema = z.object({
 });
 
 // Mirrors POST /checkout/draft, which resolves the address server-side from the
-// shopper's address book rather than accepting an inline address.
+// shopper's address book rather than accepting an inline address, and quotes
+// shipping itself from `shippingService` (the draft ignores `shippingCost`).
 const orderDraftInputSchema = z.object({
   cartId: z.string().min(1, 'Cart id is required'),
   shippingAddressId: z.string().min(1, 'Shipping address id is required'),
   shippingService: z.string().min(1, 'Shipping service is required'),
-  shippingCost: z.number().min(0),
+  shippingCost: z.number().min(0).optional(),
   paymentMethod: z.string().optional(),
   notes: z.string().optional(),
 });
@@ -62,15 +63,12 @@ export function useShippingQuoteMutation() {
     mutationFn: async (input) => {
       const payload = shippingQuoteInputSchema.parse(input);
 
-      // Calculate weight from cart items? Backend should handle it if passed cartId.
-      // But we need to pass destination.
-      // Map address to destination format expected by backend.
-      // Docs say: { destination: "Jakarta Selatan", courier: "jne", weightGram: 500 }
-
+      // The package weight is a server setting (`weightGram` is deprecated and
+      // ignored), and checkout prices the same `<courier>-<service>` id again on
+      // the server, so the quote only needs the destination and the courier.
       const apiPayload = {
-        destination: payload.address.city, // Using city as destination
-        courier: 'jne', // Default to JNE for now, or could iterate ['jne', 'sicepat', 'jnt']
-        weightGram: 1000, // Default weight, ideally backend calculates or we fetch cart weight (omitted for now)
+        destination: payload.address.city,
+        courier: 'jne',
       };
 
       const response = await apiClient<
@@ -111,21 +109,93 @@ export function useShippingQuoteMutation() {
   });
 }
 
+/** POST /checkout/draft: the server-priced preview (totals and quoted shipping option). */
+export async function fetchOrderDraft(input: CreateOrderDraftInput): Promise<OrderDraft> {
+  const payload = orderDraftInputSchema.parse(input);
+  const response = await apiClient<ApiResponse<OrderDraft>>('/checkout/draft', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+    requiresAuth: true,
+  });
+  return OrderDraftSchema.parse(response.data);
+}
+
+/** Error codes the checkout flow explains to the shopper instead of showing the raw message. */
+export const CHECKOUT_ERROR_CODES = {
+  SHIPPING_COST_CHANGED: 'shippingCostChanged',
+  SHIPPING_UNAVAILABLE: 'shippingUnavailable',
+  SHIPPING_SERVICE_INVALID: 'shippingServiceInvalid',
+  ORDER_TOTAL_NOT_PAYABLE: 'totalNotPayable',
+} as const;
+
+export type CheckoutErrorKey = (typeof CHECKOUT_ERROR_CODES)[keyof typeof CHECKOUT_ERROR_CODES];
+
+/** Catalog key under `checkout.errors` for a known checkout/draft error code, else `null`. */
+export function getCheckoutErrorKey(error: unknown): CheckoutErrorKey | null {
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? (error as { code?: unknown }).code
+      : undefined;
+  if (typeof code !== 'string') {
+    return null;
+  }
+  return (CHECKOUT_ERROR_CODES as Record<string, CheckoutErrorKey>)[code] ?? null;
+}
+
+export type CheckoutDraftSelection = {
+  cartId: string | null;
+  shippingAddressId: string | null;
+  shippingService: string | null;
+  /**
+   * Changes whenever the cart's lines or voucher change, so the draft is fetched
+   * again for the new cart (the request body itself only carries the cart id).
+   */
+  cartVersion: string;
+};
+
+export function getCheckoutDraftQueryKey(selection: CheckoutDraftSelection) {
+  return [
+    'checkout',
+    'preview',
+    selection.cartId,
+    selection.shippingAddressId,
+    selection.shippingService,
+    selection.cartVersion,
+  ] as const;
+}
+
+/**
+ * Server-priced checkout preview for the current selection. Totals shown before
+ * "place order" come from here, never from browser arithmetic. Disabled until a
+ * cart, address and shipping service are all selected.
+ */
+export function useCheckoutDraftQuery(selection: CheckoutDraftSelection) {
+  const { cartId, shippingAddressId, shippingService } = selection;
+  return useQuery<OrderDraft, ApiClientError>({
+    queryKey: getCheckoutDraftQueryKey(selection),
+    enabled: Boolean(cartId && shippingAddressId && shippingService),
+    queryFn: () =>
+      fetchOrderDraft({
+        cartId: cartId!,
+        shippingAddressId: shippingAddressId!,
+        shippingService: shippingService!,
+      }),
+    // The server caches quotes for 15 minutes; refetching on every focus adds
+    // nothing but a flicker of the place-order button.
+    staleTime: 60_000,
+    // 4xx answers (unknown service, empty address city) do not heal on retry.
+    retry: (failureCount, error) =>
+      failureCount < 1 && !(error instanceof ApiClientError && error.status < 500),
+  });
+}
+
 export function useCreateOrderDraftMutation() {
   const queryClient = useQueryClient();
   const { toast: pushToast, dismiss } = useToast();
   const t = useTranslations('checkout.toast');
 
   return useMutation<OrderDraft, ApiClientError, CreateOrderDraftInput, DraftMutationContext>({
-    mutationFn: async (input) => {
-      const payload = orderDraftInputSchema.parse(input);
-      const response = await apiClient<ApiResponse<OrderDraft>>('/checkout/draft', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-        requiresAuth: true,
-      });
-      return OrderDraftSchema.parse(response.data);
-    },
+    mutationFn: fetchOrderDraft,
     onMutate: async (variables) => {
       await queryClient.cancelQueries({ queryKey: checkoutDraftStateKey });
       const previousState = queryClient.getQueryData<DraftCacheState>(checkoutDraftStateKey);
@@ -194,6 +264,7 @@ export function useCheckoutMutation() {
   const queryClient = useQueryClient();
   const { toast: pushToast, dismiss } = useToast();
   const t = useTranslations('checkout.toast');
+  const tErrors = useTranslations('checkout.errors');
 
   return useMutation<CheckoutResponse, ApiClientError, CheckoutPayload>({
     mutationFn: async (input) => {
@@ -229,10 +300,11 @@ export function useCheckoutMutation() {
     },
     onError: (error) => {
       dismiss('checkout-process');
+      const errorKey = getCheckoutErrorKey(error);
       pushToast({
         id: 'checkout-error',
         title: t('error'),
-        description: normalizeError(error),
+        description: errorKey ? tErrors(errorKey) : normalizeError(error),
         variant: 'destructive',
       });
     },

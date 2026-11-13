@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { formatCountdown } from '@/app/(storefront)/checkout/review/_lib/countdown';
-import {
-  formatDraftAddressLines,
-  getFallbackTotals,
-} from '@/app/(storefront)/checkout/review/_lib/summary';
+import { formatDraftAddressLines } from '@/app/(storefront)/checkout/review/_lib/summary';
 
 describe('formatCountdown', () => {
   it('formats milliseconds as zero-padded HH:MM:SS', () => {
@@ -24,22 +21,6 @@ describe('formatCountdown', () => {
 
   it('keeps counting hours past a day', () => {
     expect(formatCountdown(25 * 3_600_000)).toBe('25:00:00');
-  });
-});
-
-describe('getFallbackTotals', () => {
-  it('applies 11% tax on the cart subtotal', () => {
-    expect(getFallbackTotals(100_000)).toEqual({
-      subtotal: 100_000,
-      discount: 0,
-      shipping: 0,
-      tax: 11_000,
-      total: 111_000,
-    });
-  });
-
-  it('treats a missing subtotal as zero', () => {
-    expect(getFallbackTotals(undefined).total).toBe(0);
   });
 });
 

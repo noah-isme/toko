@@ -1,17 +1,9 @@
 import type { Route } from 'next';
 import type { useRouter } from 'next/navigation';
 
-import { mapAddressToCheckout } from './address';
-import type { CheckoutTotals } from './checkout';
 import { clearCheckoutStepDraft } from './session';
 
-import type { Address as SavedAddress } from '@/entities/address/types';
-import type {
-  CheckoutPayload,
-  CheckoutResponse,
-  OrderDraft,
-  ShippingOption,
-} from '@/entities/checkout/api/hooks';
+import type { CheckoutPayload, CheckoutResponse, OrderDraft } from '@/entities/checkout/api/hooks';
 import { saveOrderDraft } from '@/entities/checkout/utils/draftStorage';
 import type { PaymentMethod } from '@/lib/api/types';
 
@@ -22,49 +14,40 @@ export function getReviewRoute(orderId: string): Route {
 }
 
 /**
- * Places the order, stores the order draft for the review page, clears the step draft and
- * redirects (payment gateway URL, or the review page). A 401 sends the user to `/login`; other
- * errors are surfaced through the mutation state.
+ * Places the order, stores the server draft for the review page, clears the step draft and
+ * redirects (payment gateway URL, or the review page). `shippingCost` is the cost the server
+ * quoted in `draft`, sent only as an assertion: if the rate changed since, the API refuses with
+ * 409 `SHIPPING_COST_CHANGED` and nothing is ordered. Returns the error so the page can react to
+ * its code (re-quote, retry); a 401 sends the user to `/login`.
  */
 export async function submitCheckout({
   mutateAsync,
   router,
-  cartId,
-  address,
-  shippingOption,
+  addressId,
+  draft,
   paymentMethod,
   notes,
-  totals,
   checkoutDraftKey,
 }: {
   mutateAsync: (payload: CheckoutPayload) => Promise<CheckoutResponse>;
   router: CheckoutRouter;
-  cartId: string;
-  address: SavedAddress;
-  shippingOption: ShippingOption;
+  addressId: string;
+  draft: OrderDraft;
   paymentMethod: PaymentMethod;
   notes: string;
-  totals: CheckoutTotals;
   checkoutDraftKey: string | null;
-}) {
+}): Promise<unknown> {
   try {
     const result = await mutateAsync({
-      cartId,
-      shippingAddressId: address.id,
-      shippingService: shippingOption.id,
-      shippingCost: shippingOption.cost,
+      cartId: draft.cartId,
+      shippingAddressId: addressId,
+      shippingService: draft.shippingOption.id,
+      shippingCost: draft.shippingOption.cost,
       paymentMethod,
       notes: notes.trim() || undefined,
     });
 
-    const draft: OrderDraft = {
-      cartId,
-      address: mapAddressToCheckout(address),
-      shippingOption,
-      paymentMethod,
-      totals,
-    };
-    saveOrderDraft(result.orderId, draft);
+    saveOrderDraft(result.orderId, { ...draft, paymentMethod });
     clearCheckoutStepDraft(checkoutDraftKey);
 
     if (result.paymentUrl) {
@@ -72,11 +55,13 @@ export async function submitCheckout({
     } else {
       router.replace(getReviewRoute(result.orderId));
     }
+    return null;
   } catch (error: any) {
-    // handled by mutation callbacks
+    // The toast and inline message come from the mutation state.
     console.error('Checkout error', error);
     if (error?.status === 401 || error?.code === 'UNAUTHORIZED') {
       router.push('/login');
     }
+    return error;
   }
 }

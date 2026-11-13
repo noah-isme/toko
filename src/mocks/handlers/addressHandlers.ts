@@ -22,6 +22,19 @@ let addresses: Address[] = [
   createMockAddress({ city: 'Surabaya', province: 'Jawa Timur' }),
 ];
 
+/**
+ * The stored address for checkout pricing. Tests often pass ids that only live in
+ * guest storage, so an unknown id falls back to the default address instead of
+ * the API's 400.
+ */
+export function findMockAddress(id: unknown): Address | undefined {
+  return (
+    addresses.find((address) => address.id === id) ??
+    addresses.find((address) => address.isDefault) ??
+    addresses[0]
+  );
+}
+
 function setDefaultAddressInMemory(id: string) {
   let found = false;
   addresses = addresses.map((address) => {

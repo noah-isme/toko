@@ -27,6 +27,7 @@ import type {
   StaffRole,
 } from '@/entities/admin/types';
 import type { AlertSubscription } from '@/entities/alerts/types';
+import type { CheckoutPayload } from '@/entities/checkout/schemas';
 import type {
   ApiAddressResponse,
   ApiProduct,
@@ -141,6 +142,27 @@ type _MarkRefundedMatches = Expect<IsExactly<_MarkRefundedData, AdminMarkRefunde
 // silently fall back.
 // ---------------------------------------------------------------------------
 type _AlertSubscriptionMatches = Expect<IsExactly<Wire['AlertSubscription'], AlertSubscription>>;
+
+// ---------------------------------------------------------------------------
+// Checkout request
+//
+// `POST /checkout` and `POST /checkout/draft` share `CheckoutRequest`. The
+// server prices shipping itself, so `shippingCost` is optional on the wire (an
+// assertion that answers 409 SHIPPING_COST_CHANGED on mismatch); a client that
+// made it required again, or renamed a field, must fail the build. Both request
+// bodies are pinned to the client payload in both directions.
+// ---------------------------------------------------------------------------
+type _CheckoutBody =
+  paths['/api/v1/checkout']['post']['requestBody']['content']['application/json'];
+type _CheckoutDraftBody =
+  paths['/api/v1/checkout/draft']['post']['requestBody']['content']['application/json'];
+type _CheckoutRequestMatches = Expect<IsExactly<Wire['CheckoutRequest'], CheckoutPayload>>;
+type _CheckoutBodyIsRequest = Expect<IsExactly<_CheckoutBody, Wire['CheckoutRequest']>>;
+type _CheckoutDraftBodyIsRequest = Expect<IsExactly<_CheckoutDraftBody, Wire['CheckoutRequest']>>;
+type _CheckoutKeysMatch = Expect<IsExactly<keyof Wire['CheckoutRequest'], keyof CheckoutPayload>>;
+// The draft response (`DraftOutput`) has no schema in openapi.yaml yet (its 201
+// declares no content), so it cannot be pinned here; `OrderDraftSchema` parses
+// it at runtime and the mocks build it in `src/mocks/checkoutPricing.ts`.
 
 // A named export keeps this a module rather than a global script, and gives the
 // file a reason to be imported by the type-only barrel below.

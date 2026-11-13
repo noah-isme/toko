@@ -15,6 +15,7 @@ import {
   PaymentMethodSection,
   ShippingOptionsSection,
 } from './_components/CheckoutSections';
+import type { CheckoutSummaryState } from './_components/CheckoutSummaryPanel';
 import { MobileTotalBar } from './_components/MobileTotalBar';
 import {
   OrderSummarySkeleton,
@@ -23,7 +24,6 @@ import {
 } from './_components/Skeletons';
 import { mapAddressToCheckout, trackCheckoutAddressSelect } from './_lib/address';
 import {
-  computeCheckoutTotals,
   findShippingOption,
   getCartSignature,
   getFallbackShippingId,
@@ -48,7 +48,12 @@ import { getGuestAddressOwnerId } from '@/entities/address/storage';
 import type { Address as SavedAddress } from '@/entities/address/types';
 import type { CartWithPromo } from '@/entities/cart/cache';
 import { useCartQuery } from '@/entities/cart/hooks';
-import { useCheckoutMutation, useShippingQuoteMutation } from '@/entities/checkout/api/hooks';
+import {
+  getCheckoutErrorKey,
+  useCheckoutDraftQuery,
+  useCheckoutMutation,
+  useShippingQuoteMutation,
+} from '@/entities/checkout/api/hooks';
 import type { ShippingOption } from '@/entities/checkout/api/hooks';
 import { PromoField } from '@/entities/promo/ui/PromoField';
 import type { PaymentMethod } from '@/lib/api/types';
@@ -66,8 +71,10 @@ const PaymentMethodSelector = lazy(() =>
     default: mod.PaymentMethodSelector,
   })),
 );
-const OrderSummary = lazy(() =>
-  import('./_components/OrderSummary').then((mod) => ({ default: mod.OrderSummary })),
+const CheckoutSummaryPanel = lazy(() =>
+  import('./_components/CheckoutSummaryPanel').then((mod) => ({
+    default: mod.CheckoutSummaryPanel,
+  })),
 );
 
 const EMPTY_ADDRESSES: SavedAddress[] = [];
@@ -300,16 +307,27 @@ export default function CheckoutPage() {
   );
 
   const promoAwareCart = cart as CartWithPromo | undefined;
-  const promoTotals = promoAwareCart?.totals;
-  const computedTotals = useMemo(
-    () =>
-      computeCheckoutTotals({
-        promoTotals,
-        cartSubtotal: cart?.subtotal?.amount,
-        shippingCost: selectedShippingOption?.cost,
-      }),
-    [cart?.subtotal?.amount, promoTotals, selectedShippingOption],
-  );
+  // Any change to the cart's lines, subtotal or voucher asks the server for a new draft.
+  const cartVersion = [
+    cartSignature,
+    cart?.subtotal?.amount ?? '',
+    promoAwareCart?.totals?.discount ?? '',
+    promoAwareCart?.promoInfo?.code ?? '',
+  ].join('|');
+  const draftQuery = useCheckoutDraftQuery({
+    cartId: activeCartId,
+    shippingAddressId: selectedAddress?.id ?? null,
+    shippingService: selectedShippingOption?.id ?? null,
+    cartVersion,
+  });
+  const draft = draftQuery.data ?? null;
+  // A draft only counts while it is for the current selection and not being refreshed.
+  const hasCurrentDraft =
+    draft !== null &&
+    !draftQuery.isFetching &&
+    draft.shippingOption.id === selectedShippingOption?.id &&
+    draft.cartId === activeCartId;
+  const isDraftTotalPayable = draft ? draft.totals.total > 0 : true;
 
   const lastQuoteLabel = useMemo(
     () => (lastQuoteUpdatedAt ? fmt.time(lastQuoteUpdatedAt) : null),
@@ -323,27 +341,64 @@ export default function CheckoutPage() {
     hasShippingOption: Boolean(selectedShippingOption),
     hasPaymentMethod: Boolean(selectedPaymentMethod),
     isProcessing,
+    hasDraft: hasCurrentDraft,
+    draftTotal: hasCurrentDraft ? draft?.totals.total : undefined,
   });
   const proceedHintDomId = useId();
   const proceedHintId = proceedRule.disabled ? proceedHintDomId : undefined;
 
+  const checkoutErrorKey = getCheckoutErrorKey(checkoutMutation.error);
+  const checkoutErrorMessage = checkoutErrorKey
+    ? t(`errors.${checkoutErrorKey}`)
+    : checkoutMutation.error?.message;
+
   const handleCheckout = async () => {
-    if (!activeCartId || !selectedAddress || !selectedShippingOption || !selectedPaymentMethod) {
+    if (!selectedAddress || !selectedPaymentMethod || !draft || !hasCurrentDraft) {
       return;
     }
 
-    await submitCheckout({
+    const error = await submitCheckout({
       mutateAsync: checkoutMutation.mutateAsync,
       router,
-      cartId: activeCartId,
-      address: selectedAddress,
-      shippingOption: selectedShippingOption,
+      addressId: selectedAddress.id,
+      draft,
       paymentMethod: selectedPaymentMethod,
       notes: orderNotes,
-      totals: computedTotals,
       checkoutDraftKey,
     });
+
+    const errorKey = getCheckoutErrorKey(error);
+    if (errorKey === 'shippingCostChanged') {
+      // The rate moved since the draft: quote again and price a new draft, so the
+      // shopper sees (and then confirms) the new total before ordering.
+      void requestShippingQuote(selectedAddress);
+      void draftQuery.refetch();
+    } else if (errorKey === 'shippingUnavailable' || errorKey === 'totalNotPayable') {
+      void draftQuery.refetch();
+    }
   };
+
+  const summaryState: CheckoutSummaryState = (() => {
+    if (!selectedAddress || !selectedShippingOption) {
+      return { status: 'pending' };
+    }
+    if (draftQuery.isError && !draftQuery.isFetching) {
+      const errorKey = getCheckoutErrorKey(draftQuery.error);
+      return {
+        status: 'error',
+        message: errorKey ? t(`errors.${errorKey}`) : draftQuery.error.message,
+        onRetry: () => void draftQuery.refetch(),
+      };
+    }
+    if (!draft || draft.shippingOption.id !== selectedShippingOption.id) {
+      return { status: 'loading' };
+    }
+    return {
+      status: 'ready',
+      totals: draft.totals,
+      notPayableMessage: isDraftTotalPayable ? null : t('errors.totalNotPayable'),
+    };
+  })();
 
   const orderSummaryId = 'checkout-order-summary';
 
@@ -421,7 +476,7 @@ export default function CheckoutPage() {
           <OrderNotesSection value={orderNotes} onChange={setOrderNotes} disabled={isProcessing} />
 
           <CheckoutProceedActions
-            errorMessage={checkoutMutation.error?.message}
+            errorMessage={checkoutErrorMessage}
             hasOutOfStockItem={hasOutOfStockItem}
             proceedLabel={proceedLabel}
             isProcessing={isProcessing}
@@ -440,7 +495,7 @@ export default function CheckoutPage() {
           <div className="space-y-6">
             <PromoField cartId={activeCartId} />
             <Suspense fallback={<OrderSummarySkeleton />}>
-              <OrderSummary totals={computedTotals} />
+              <CheckoutSummaryPanel state={summaryState} />
             </Suspense>
           </div>
         </aside>
@@ -452,7 +507,12 @@ export default function CheckoutPage() {
         selectedAddressId={selectedAddressId}
         onSelect={handleAddressSelection}
       />
-      <MobileTotalBar total={computedTotals.total} onShowDetails={handleMobileSummaryFocus} />
+      {summaryState.status === 'ready' ? (
+        <MobileTotalBar
+          total={summaryState.totals.total}
+          onShowDetails={handleMobileSummaryFocus}
+        />
+      ) : null}
     </div>
   );
 }

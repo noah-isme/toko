@@ -1141,7 +1141,9 @@
         "missingAddress": "Lengkapi alamat pengiriman terlebih dahulu.",
         "missingShippingOption": "Pilih opsi pengiriman untuk melanjutkan.",
         "missingPaymentMethod": "Pilih metode pembayaran terlebih dahulu",
-        "fallback": "Lengkapi data yang diperlukan."
+        "fallback": "Lengkapi data yang diperlukan.",
+        "missingDraft": "Menghitung total pesanan…",
+        "totalNotPayable": "Total pesanan Rp0 tidak dapat dibayar. Ubah keranjang atau voucher Anda untuk melanjutkan."
       },
       "payNow": {
         "processing": "Pembayaran sedang diproses…",
@@ -1158,7 +1160,10 @@
       "tax": "Pajak",
       "taxRate": "Pajak ({rate}%)",
       "shipping": "Ongkos kirim",
-      "total": "Total"
+      "total": "Total",
+      "pending": "Pilih alamat dan opsi pengiriman untuk melihat total pesanan.",
+      "error": "Total pesanan belum dapat dihitung.",
+      "retry": "Coba lagi"
     },
     "mobileBar": {
       "total": "Total pembayaran",
@@ -1441,6 +1446,12 @@
     "paymentConflict": {
       "reservationExpired": "Stok untuk pesanan ini sudah tidak dipesan. Silakan pesan ulang dari keranjang.",
       "orderNotPayable": "Pesanan ini tidak dapat dibayar lagi."
+    },
+    "errors": {
+      "shippingCostChanged": "Ongkos kirim telah diperbarui. Periksa total baru sebelum melanjutkan.",
+      "shippingUnavailable": "Layanan pengiriman sedang tidak tersedia. Silakan coba lagi.",
+      "shippingServiceInvalid": "Opsi pengiriman ini tidak lagi tersedia. Pilih opsi lain.",
+      "totalNotPayable": "Total pesanan Rp0 tidak dapat dibayar. Ubah keranjang atau voucher Anda untuk melanjutkan."
     }
   },
   "auth": {

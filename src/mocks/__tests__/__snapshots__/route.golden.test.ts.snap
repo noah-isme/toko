@@ -5699,14 +5699,16 @@ exports[`mock API route golden responses > checkout and payments > checkout, dra
       "currency": "IDR",
       "orderId": "order-success-id",
       "orderNumber": "ORD-SUCCESS-NUM",
+      "paymentExpiry": null,
       "paymentMethod": "ewallet",
+      "paymentUrl": "",
       "status": "pending_payment",
-      "total": 45000000,
+      "total": 49965000,
     },
   },
   "cacheControl": "private, no-store, max-age=0, must-revalidate",
   "setCookie": [],
-  "status": 200,
+  "status": 201,
 }
 `;
 
@@ -5714,17 +5716,75 @@ exports[`mock API route golden responses > checkout and payments > checkout, dra
 {
   "body": {
     "data": {
-      "id": "draft-123",
-      "status": "draft",
+      "address": {
+        "addressLine1": "Jl. Sudirman No. 12",
+        "addressLine2": "Lt. 4",
+        "city": "Jakarta",
+        "country": "Indonesia",
+        "phone": "08123456789",
+        "postalCode": "10110",
+        "province": "DKI Jakarta",
+        "receiverName": "John Jakarta",
+      },
+      "cartId": "cart-123",
+      "shippingOption": {
+        "cost": 15000,
+        "courier": "jne",
+        "etd": "2-3 days",
+        "id": "jne-reg",
+        "service": "REG",
+      },
+      "totals": {
+        "discount": 0,
+        "shipping": 15000,
+        "subtotal": 45000000,
+        "tax": 4950000,
+        "total": 49965000,
+      },
     },
   },
   "cacheControl": "private, no-store, max-age=0, must-revalidate",
   "setCookie": [],
-  "status": 200,
+  "status": 201,
 }
 `;
 
 exports[`mock API route golden responses > checkout and payments > checkout, draft, payment intent and status sequence 3`] = `
+{
+  "body": {
+    "error": {
+      "code": "SHIPPING_SERVICE_INVALID",
+      "details": {
+        "shippingService": "jne-xyz",
+      },
+      "message": "unknown shipping service",
+    },
+  },
+  "cacheControl": "private, no-store, max-age=0, must-revalidate",
+  "setCookie": [],
+  "status": 400,
+}
+`;
+
+exports[`mock API route golden responses > checkout and payments > checkout, draft, payment intent and status sequence 4`] = `
+{
+  "body": {
+    "error": {
+      "code": "SHIPPING_COST_CHANGED",
+      "details": {
+        "actual": 15000,
+        "expected": 1,
+      },
+      "message": "shipping cost changed",
+    },
+  },
+  "cacheControl": "private, no-store, max-age=0, must-revalidate",
+  "setCookie": [],
+  "status": 409,
+}
+`;
+
+exports[`mock API route golden responses > checkout and payments > checkout, draft, payment intent and status sequence 5`] = `
 {
   "body": {
     "data": {
@@ -5737,7 +5797,7 @@ exports[`mock API route golden responses > checkout and payments > checkout, dra
 }
 `;
 
-exports[`mock API route golden responses > checkout and payments > checkout, draft, payment intent and status sequence 4`] = `
+exports[`mock API route golden responses > checkout and payments > checkout, draft, payment intent and status sequence 6`] = `
 {
   "body": {
     "data": {
@@ -5753,42 +5813,11 @@ exports[`mock API route golden responses > checkout and payments > checkout, dra
 }
 `;
 
-exports[`mock API route golden responses > checkout and payments > checkout, draft, payment intent and status sequence 5`] = `
-{
-  "body": {
-    "data": {
-      "status": "PAID",
-    },
-  },
-  "cacheControl": "private, no-store, max-age=0, must-revalidate",
-  "setCookie": [],
-  "status": 200,
-}
-`;
-
-exports[`mock API route golden responses > checkout and payments > checkout, draft, payment intent and status sequence 6`] = `
-{
-  "body": {
-    "data": {
-      "status": "PENDING",
-    },
-  },
-  "cacheControl": "private, no-store, max-age=0, must-revalidate",
-  "setCookie": [],
-  "status": 200,
-}
-`;
-
 exports[`mock API route golden responses > checkout and payments > checkout, draft, payment intent and status sequence 7`] = `
 {
   "body": {
     "data": {
-      "currency": "IDR",
-      "orderId": "order-success-id",
-      "orderNumber": "ORD-SUCCESS-NUM",
-      "paymentMethod": "bank_transfer",
-      "status": "pending_payment",
-      "total": 45000000,
+      "status": "PAID",
     },
   },
   "cacheControl": "private, no-store, max-age=0, must-revalidate",
@@ -5811,6 +5840,39 @@ exports[`mock API route golden responses > checkout and payments > checkout, dra
 `;
 
 exports[`mock API route golden responses > checkout and payments > checkout, draft, payment intent and status sequence 9`] = `
+{
+  "body": {
+    "data": {
+      "currency": "IDR",
+      "orderId": "order-success-id",
+      "orderNumber": "ORD-SUCCESS-NUM",
+      "paymentExpiry": null,
+      "paymentMethod": "bank_transfer",
+      "paymentUrl": "",
+      "status": "pending_payment",
+      "total": 49965000,
+    },
+  },
+  "cacheControl": "private, no-store, max-age=0, must-revalidate",
+  "setCookie": [],
+  "status": 201,
+}
+`;
+
+exports[`mock API route golden responses > checkout and payments > checkout, draft, payment intent and status sequence 10`] = `
+{
+  "body": {
+    "data": {
+      "status": "PENDING",
+    },
+  },
+  "cacheControl": "private, no-store, max-age=0, must-revalidate",
+  "setCookie": [],
+  "status": 200,
+}
+`;
+
+exports[`mock API route golden responses > checkout and payments > checkout, draft, payment intent and status sequence 11`] = `
 {
   "body": {
     "data": {
