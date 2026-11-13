@@ -3,7 +3,11 @@
  * Transform between API and app address formats
  */
 
-import type { ApiAddressResponse, ApiCreateAddressRequest } from '../types';
+import type {
+  ApiAddressResponse,
+  ApiCreateAddressRequest,
+  ApiUpdateAddressRequest,
+} from '../types';
 
 import type { Address, AddressInput } from '@/entities/address/types';
 
@@ -29,8 +33,8 @@ export function mapAddressToApi(input: AddressInput): ApiCreateAddressRequest {
  */
 export function mapAddressUpdateToApi(
   input: Partial<AddressInput> & { isDefault?: boolean },
-): Partial<ApiCreateAddressRequest> {
-  const result: Partial<ApiCreateAddressRequest> = {};
+): ApiUpdateAddressRequest {
+  const result: ApiUpdateAddressRequest = {};
 
   if (input.receiverName !== undefined) result.receiverName = input.receiverName;
   if (input.phone !== undefined) result.phone = input.phone;

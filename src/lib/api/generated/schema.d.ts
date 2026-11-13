@@ -959,7 +959,19 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Update an address */
+        /**
+         * Partially update an address
+         * @description True partial update: only the fields present in the body change, and
+         *     absent fields keep their stored values (including `isDefault`). An
+         *     empty body is a no-op. Setting `isDefault: true` clears the default flag
+         *     on the user's other addresses.
+         *
+         *     `receiverName`, `phone`, `city`, `postalCode` and `addressLine1` cannot
+         *     be emptied: an explicit empty, blank or null value returns 400 and
+         *     nothing is written. `label`, `country`, `province` and `addressLine2`
+         *     can be cleared with an empty string or null. `isDefault` must be a
+         *     boolean when present (null returns 400).
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -971,7 +983,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["AddressRequest"];
+                    "application/json": components["schemas"]["AddressPatchRequest"];
                 };
             };
             responses: {
@@ -984,6 +996,15 @@ export interface paths {
                         "application/json": {
                             data?: components["schemas"]["Address"];
                         };
+                    };
+                };
+                /** @description Invalid payload, or an explicit empty value for a required field */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
                     };
                 };
                 /** @description Address not found */
@@ -11519,6 +11540,32 @@ export interface components {
             postalCode: string;
             addressLine1: string;
             addressLine2?: string;
+            isDefault?: boolean;
+        };
+        /**
+         * @description Partial update body. Every property is optional; absent properties keep
+         *     their stored value. Same camelCase keys as AddressRequest.
+         */
+        AddressPatchRequest: {
+            /** @description Empty string or null clears it. */
+            label?: string | null;
+            /** @description Must not be empty when present. */
+            receiverName?: string;
+            /** @description Must not be empty when present. */
+            phone?: string;
+            /** @description Empty string or null clears it. */
+            country?: string | null;
+            /** @description Empty string or null clears it. */
+            province?: string | null;
+            /** @description Must not be empty when present. */
+            city?: string;
+            /** @description Must not be empty when present. */
+            postalCode?: string;
+            /** @description Must not be empty when present. */
+            addressLine1?: string;
+            /** @description Empty string or null clears it. */
+            addressLine2?: string | null;
+            /** @description Absent keeps the current flag. */
             isDefault?: boolean;
         };
         ApiError: {

@@ -30,6 +30,7 @@ import type { AlertSubscription } from '@/entities/alerts/types';
 import type { CheckoutPayload } from '@/entities/checkout/schemas';
 import type {
   ApiAddressResponse,
+  ApiUpdateAddressRequest,
   ApiProduct,
   AuthResponse,
   Brand,
@@ -109,6 +110,16 @@ type _CartItemMatches = Expect<IsExactly<Required<Wire['CartItem']>, Required<Ca
 // ---------------------------------------------------------------------------
 type _AddressSatisfiesClient = Expect<
   IsAssignable<Wire['Address'], Omit<ApiAddressResponse, 'createdAt' | 'updatedAt'>>
+>;
+
+// `PATCH /users/me/addresses/{addressID}` is a true partial update (`AddressPatchRequest`,
+// every property optional, clearable fields nullable). Pin the body to that schema
+// and require what the client sends to be assignable to it.
+type _AddressPatchBody =
+  paths['/api/v1/users/me/addresses/{addressID}']['patch']['requestBody']['content']['application/json'];
+type _AddressPatchBodyIsSchema = Expect<IsExactly<_AddressPatchBody, Wire['AddressPatchRequest']>>;
+type _AddressPatchSatisfiesWire = Expect<
+  IsAssignable<ApiUpdateAddressRequest, Wire['AddressPatchRequest']>
 >;
 
 // ---------------------------------------------------------------------------
