@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  computeCheckoutTotals,
   findShippingOption,
   getCartSignature,
   getFallbackShippingId,
   getProceedRule,
+  getProceedRuleMessageKey,
   hasOutOfStockItem,
   parseCheckoutStepDraft,
   readCachedShippingQuote,
@@ -71,28 +71,6 @@ describe('parseCheckoutStepDraft', () => {
   });
 });
 
-describe('computeCheckoutTotals', () => {
-  it('derives totals from the cart subtotal and shipping cost', () => {
-    expect(computeCheckoutTotals({ cartSubtotal: 100_000, shippingCost: 10_000 })).toEqual({
-      subtotal: 100_000,
-      discount: 0,
-      tax: 11_000,
-      shipping: 10_000,
-      total: 121_000,
-    });
-  });
-
-  it('prefers promo totals when present', () => {
-    expect(
-      computeCheckoutTotals({
-        promoTotals: { subtotal: 100_000, discount: 10_000, total: 99_000 },
-        cartSubtotal: 1,
-        shippingCost: 0,
-      }),
-    ).toEqual({ subtotal: 100_000, discount: 10_000, tax: 9_900, shipping: 0, total: 99_000 });
-  });
-});
-
 describe('shipping option helpers', () => {
   it('finds the selected option', () => {
     expect(findShippingOption([], 'jne-reg')).toBeNull();
@@ -144,6 +122,31 @@ describe('getProceedRule', () => {
     });
     expect(rule.disabled).toBe(true);
     expect(rule.message).toBe('Pilih metode pembayaran terlebih dahulu');
+  });
+
+  it('waits for a server draft for the current selection', () => {
+    const rule = getProceedRule({
+      hasAddress: true,
+      hasShippingOption: true,
+      hasPaymentMethod: true,
+      isProcessing: false,
+      hasDraft: false,
+    });
+    expect(rule).toMatchObject({ disabled: true, reasonCode: 'missing-order-draft' });
+    expect(getProceedRuleMessageKey(rule.reasonCode)).toBe('missingDraft');
+  });
+
+  it('refuses a draft total of zero (ORDER_TOTAL_NOT_PAYABLE)', () => {
+    const rule = getProceedRule({
+      hasAddress: true,
+      hasShippingOption: true,
+      hasPaymentMethod: true,
+      isProcessing: false,
+      hasDraft: true,
+      draftTotal: 0,
+    });
+    expect(rule).toMatchObject({ disabled: true, reasonCode: 'total-not-payable' });
+    expect(getProceedRuleMessageKey(rule.reasonCode)).toBe('totalNotPayable');
   });
 
   it('is enabled when everything is selected', () => {

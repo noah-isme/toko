@@ -6,6 +6,7 @@ export type DisabledReasonCode =
   | 'missing-payment-method'
   | 'missing-order-draft'
   | 'missing-order-id'
+  | 'total-not-payable'
   | 'unknown';
 
 export interface DisabledRuleResult {

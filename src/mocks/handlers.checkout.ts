@@ -1,67 +1,24 @@
 import { HttpResponse, http } from 'msw';
 import { z } from 'zod';
 
+import {
+  buildMockDraft,
+  isMockCheckoutError,
+  priceMockCheckout,
+  validateMockCheckoutBody,
+  type MockCheckoutBody,
+} from './checkoutPricing';
+import { findMockAddress } from './handlers/addressHandlers';
 import { apiPath } from './utils';
 
-import {
-  AddressSchema,
-  OrderDraftSchema,
-  ShippingOptionSchema,
-  TotalsSchema,
-} from '@/entities/checkout/schemas';
-
-const quoteRequestSchema = z.object({
-  cartId: z.string().min(1),
-  address: AddressSchema,
-});
-
-const draftRequestSchema = z.object({
-  cartId: z.string().min(1),
-  address: AddressSchema,
-  shippingOptionId: z.string().min(1),
-  notes: z.string().optional(),
-});
+import { OrderDraftSchema } from '@/entities/checkout/schemas';
 
 const shippingQuoteRequestSchema = z.object({
   destination: z.string().min(1),
   courier: z.string().min(1),
-  weightGram: z.number().positive(),
+  // Deprecated and ignored by the API (the server uses its configured weight).
+  weightGram: z.number().positive().optional(),
 });
-
-const checkoutRequestSchema = z.object({
-  cartId: z.string().min(1),
-  shippingAddressId: z.string().min(1),
-  shippingService: z.string().min(1),
-  shippingCost: z.number().nonnegative(),
-  paymentMethod: z.string().min(1),
-  notes: z.string().optional(),
-});
-
-const shippingOptions = [
-  {
-    id: 'reg',
-    courier: 'JNE',
-    service: 'REG',
-    etd: '2-3 Hari',
-    cost: 15000,
-  },
-  {
-    id: 'yes',
-    courier: 'JNE',
-    service: 'YES',
-    etd: '1 Hari',
-    cost: 25000,
-  },
-  {
-    id: 'oke',
-    courier: 'JNE',
-    service: 'OKE',
-    etd: '4-5 Hari',
-    cost: 10000,
-  },
-] satisfies z.infer<typeof ShippingOptionSchema>[];
-
-const shippingOptionsSchema = z.array(ShippingOptionSchema);
 
 const shippingRates = [
   {
@@ -132,76 +89,51 @@ export const checkoutHandlers = [
 
     return HttpResponse.json({ data: shippingRates });
   }),
+  // POST /checkout prices shipping from `shippingService` like the API: the client's
+  // `shippingCost` is only an assertion, and a mismatch is 409 SHIPPING_COST_CHANGED.
   http.post(apiPath('/checkout'), async ({ request }) => {
-    const payload = await request.json();
-    const parsed = checkoutRequestSchema.safeParse(payload);
-
-    if (!parsed.success) {
-      return HttpResponse.json(
-        {
-          error: {
-            code: 'INVALID_CHECKOUT',
-            message: 'Checkout payload is invalid',
-          },
-        },
-        { status: 400 },
-      );
+    const body = (await request.json().catch(() => null)) as MockCheckoutBody | null;
+    const invalid = validateMockCheckoutBody(body);
+    if (invalid) {
+      return HttpResponse.json({ error: invalid.error }, { status: invalid.status });
     }
 
     const { subtotal, discount } = getCartTotals();
-    const tax = Math.round((subtotal - discount) * 0.11);
-    const total = subtotal - discount + tax + parsed.data.shippingCost;
+    const priced = priceMockCheckout({ rates: shippingRates, body: body!, subtotal, discount });
+    if (isMockCheckoutError(priced)) {
+      return HttpResponse.json({ error: priced.error }, { status: priced.status });
+    }
+
     const orderId = `order-${Date.now()}`;
     const orderNumber = `ORD-${Date.now()}`;
 
-    return HttpResponse.json({
-      data: {
-        orderId,
-        orderNumber,
-        status: 'pending_payment',
-        total,
-        currency: 'IDR',
-        paymentMethod: parsed.data.paymentMethod,
+    return HttpResponse.json(
+      {
+        data: {
+          orderId,
+          orderNumber,
+          status: 'pending_payment',
+          total: priced.totals.total,
+          currency: 'IDR',
+          paymentMethod: body!.paymentMethod,
+          // As the API does when no payment provider is configured.
+          paymentUrl: '',
+          paymentExpiry: null,
+        },
       },
-    });
+      { status: 201 },
+    );
   }),
-  http.post(apiPath('/checkout/quote'), async ({ request }) => {
-    const payload = await request.json();
-    const parsed = quoteRequestSchema.safeParse(payload);
-
-    if (!parsed.success) {
-      return HttpResponse.json(
-        {
-          error: {
-            code: 'INVALID_ADDRESS',
-            message: 'Address information is incomplete',
-          },
-        },
-        { status: 400 },
-      );
-    }
-
-    return HttpResponse.json(shippingOptionsSchema.parse(shippingOptions));
-  }),
+  // POST /checkout/draft takes the checkout request and answers 201 `{ data: DraftOutput }`.
   http.post(apiPath('/checkout/draft'), async ({ request }) => {
-    const payload = await request.json();
-    const parsed = draftRequestSchema.safeParse(payload);
-
-    if (!parsed.success) {
-      return HttpResponse.json(
-        {
-          error: {
-            code: 'INVALID_DRAFT',
-            message: 'Draft request payload is invalid',
-          },
-        },
-        { status: 400 },
-      );
+    const body = (await request.json().catch(() => null)) as MockCheckoutBody | null;
+    const invalid = validateMockCheckoutBody(body);
+    if (invalid) {
+      return HttpResponse.json({ error: invalid.error }, { status: invalid.status });
     }
 
     const scenario = request.headers.get('x-mock-scenario');
-
-    if (scenario === 'draft-error' || parsed.data.notes === 'force-error') {
+    if (scenario === 'draft-error' || body!.notes === 'force-error') {
       return HttpResponse.json(
         {
           error: {
@@ -213,40 +145,18 @@ export const checkoutHandlers = [
       );
     }
 
-    const shippingOption = shippingOptions.find(
-      (option) => option.id === parsed.data.shippingOptionId,
-    );
-
-    if (!shippingOption) {
-      return HttpResponse.json(
-        {
-          error: {
-            code: 'SHIPPING_OPTION_NOT_FOUND',
-            message: 'Shipping option is not available',
-          },
-        },
-        { status: 404 },
-      );
-    }
-
     const { subtotal, discount } = getCartTotals();
-    const tax = Math.round((subtotal - discount) * 0.11);
-    const totals = TotalsSchema.parse({
+    const result = buildMockDraft({
+      rates: shippingRates,
+      body: body!,
+      address: findMockAddress(body!.shippingAddressId) ?? {},
       subtotal,
       discount,
-      tax,
-      shipping: shippingOption.cost,
-      total: subtotal - discount + tax + shippingOption.cost,
     });
+    if (isMockCheckoutError(result)) {
+      return HttpResponse.json({ error: result.error }, { status: result.status });
+    }
 
-    const draft = OrderDraftSchema.parse({
-      cartId: parsed.data.cartId,
-      address: parsed.data.address,
-      shippingOption,
-      notes: parsed.data.notes,
-      totals,
-    });
-
-    return HttpResponse.json(draft);
+    return HttpResponse.json({ data: OrderDraftSchema.parse(result.draft) }, { status: 201 });
   }),
 ];

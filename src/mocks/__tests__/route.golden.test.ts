@@ -191,10 +191,22 @@ describe('mock API route golden responses', () => {
 
     it('checkout, draft, payment intent and status sequence', async () => {
       const cookie = 'mockSessionId=golden-payments; X-CSRF-Token=golden-csrf';
+      const order = {
+        cartId: 'cart-123',
+        shippingAddressId: 'address-1',
+        shippingService: 'jne-reg',
+      };
       expect(
-        await call('POST', 'checkout', { body: { paymentMethod: 'ewallet' }, cookie }),
+        await call('POST', 'checkout', { body: { ...order, paymentMethod: 'ewallet' }, cookie }),
       ).toMatchSnapshot();
-      expect(await call('POST', 'checkout/draft', { body: {}, cookie })).toMatchSnapshot();
+      expect(await call('POST', 'checkout/draft', { body: order, cookie })).toMatchSnapshot();
+      // Shipping is priced on the server: an unknown service is 400, a stale cost 409.
+      expect(
+        await call('POST', 'checkout', { body: { ...order, shippingService: 'jne-xyz' }, cookie }),
+      ).toMatchSnapshot();
+      expect(
+        await call('POST', 'checkout', { body: { ...order, shippingCost: 1 }, cookie }),
+      ).toMatchSnapshot();
       expect(await call('GET', 'payments/order-success-id/status', { cookie })).toMatchSnapshot();
       expect(
         await call('POST', 'payments/intent', { body: { orderId: 'order-success-id' }, cookie }),
@@ -203,7 +215,7 @@ describe('mock API route golden responses', () => {
       // A different session is isolated from the payment above.
       expect(await call('GET', 'payments/order-success-id/status')).toMatchSnapshot();
       // A fresh checkout resets the order to unpaid.
-      expect(await call('POST', 'checkout', { body: {}, cookie })).toMatchSnapshot();
+      expect(await call('POST', 'checkout', { body: order, cookie })).toMatchSnapshot();
       expect(await call('GET', 'payments/order-success-id/status', { cookie })).toMatchSnapshot();
       expect(
         await call('POST', 'payments/intent', { body: { provider: 'xendit' }, cookie }),

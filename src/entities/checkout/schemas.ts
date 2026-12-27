@@ -27,9 +27,23 @@ export const TotalsSchema = z.object({
   total: z.number().min(0),
 });
 
+// The draft echoes the stored address row as the server has it. It is display
+// data, not form input, so a blank optional column must not fail the parse and
+// block checkout.
+const DraftAddressSchema = z.object({
+  receiverName: z.string().default(''),
+  phone: z.string().default(''),
+  addressLine1: z.string().default(''),
+  addressLine2: z.string().optional(),
+  city: z.string().default(''),
+  province: z.string().default(''),
+  postalCode: z.string().default(''),
+  country: z.string().default('Indonesia'),
+});
+
 export const OrderDraftSchema = z.object({
   cartId: z.string().min(1, 'Cart id is required'),
-  address: AddressSchema,
+  address: DraftAddressSchema,
   // A draft echoes the chosen service, but `etd` is only known from a shipping
   // quote, so it is optional here unlike in ShippingOptionSchema.
   shippingOption: ShippingOptionSchema.extend({ etd: z.string().optional() }),
@@ -43,7 +57,9 @@ export const CheckoutSchema = z.object({
   cartId: z.string().min(1, 'Invalid Cart ID'),
   shippingAddressId: z.string().min(1, 'Please select a shipping address'),
   shippingService: z.string().min(1, 'Please select a shipping service'),
-  shippingCost: z.number().min(0),
+  // The server prices shipping itself; this only asserts the cost the shopper
+  // was shown (a mismatch is 409 SHIPPING_COST_CHANGED), so it is optional.
+  shippingCost: z.number().min(0).optional(),
   paymentMethod: z.enum([
     'bank_transfer',
     'virtual_account',

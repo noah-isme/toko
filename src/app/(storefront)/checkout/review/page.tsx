@@ -9,6 +9,7 @@ import { Suspense, useCallback, useEffect, useId, useMemo, useState } from 'reac
 
 import { MobileTotalBar } from '../_components/MobileTotalBar';
 import { OrderSummary } from '../_components/OrderSummary';
+import { OrderSummarySkeleton } from '../_components/Skeletons';
 import { getPayNowRuleMessageKey } from '../_lib/checkout';
 
 import { PaymentInstructionsPanel } from './_components/PaymentInstructionsPanel';
@@ -21,13 +22,14 @@ import {
   ReviewHeader,
 } from './_components/ReviewSections';
 import { formatCountdown } from './_lib/countdown';
-import { formatDraftAddressLines, getFallbackTotals } from './_lib/summary';
+import { formatDraftAddressLines } from './_lib/summary';
 
 import { EmptyState } from '@/components/empty-state';
 import { useCartQuery } from '@/entities/cart/hooks';
 import type { ApiError } from '@/entities/checkout/api/client';
 import type { OrderDraft } from '@/entities/checkout/api/hooks';
 import { loadOrderDraft } from '@/entities/checkout/utils/draftStorage';
+import { useOrderQuery } from '@/entities/orders/api/hooks';
 import {
   paymentIntentConflictKey,
   useCreatePaymentIntentMutation,
@@ -115,10 +117,17 @@ function CheckoutReviewContent() {
     }
   }, [orderDraft, orderId]);
 
-  const totals = useMemo(
-    () => orderDraft?.totals ?? getFallbackTotals(cart?.subtotal?.amount),
-    [cart?.subtotal?.amount, orderDraft?.totals],
-  );
+  // Without a saved server draft (another tab or device), show the order's own stored
+  // pricing from the orders API. Totals are never computed in the browser.
+  const [draftChecked, setDraftChecked] = useState(false);
+  useEffect(() => {
+    // sessionStorage is read post-mount (see above); mark the check done afterwards.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDraftChecked(true);
+  }, [orderId]);
+  const needsOrderPricing = draftChecked && !orderDraft && Boolean(orderId);
+  const orderQuery = useOrderQuery(needsOrderPricing ? orderId : '');
+  const totals = orderDraft?.totals ?? orderQuery.data?.pricing ?? null;
 
   const paymentExpiryTime = paymentIntent?.expiresAt
     ? new Date(paymentIntent.expiresAt).getTime()
@@ -356,16 +365,22 @@ function CheckoutReviewContent() {
           />
         </div>
         <aside id="checkout-review-summary" className="hidden lg:sticky lg:top-24 lg:block">
-          <OrderSummary totals={totals} />
+          {totals ? (
+            <OrderSummary totals={totals} />
+          ) : orderQuery.isError ? null : (
+            <OrderSummarySkeleton />
+          )}
         </aside>
       </div>
-      <MobileTotalBar
-        total={totals.total}
-        onShowDetails={() => {
-          const target = document.getElementById('checkout-review-summary');
-          target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }}
-      />
+      {totals ? (
+        <MobileTotalBar
+          total={totals.total}
+          onShowDetails={() => {
+            const target = document.getElementById('checkout-review-summary');
+            target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+        />
+      ) : null}
     </div>
   );
 }

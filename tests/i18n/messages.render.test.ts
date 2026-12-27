@@ -635,6 +635,9 @@ const EXPECTED: Record<'id' | 'en', Record<string, Expectation>> = {
     'checkout.rules.proceed.missingShippingOption': 'Pilih opsi pengiriman untuk melanjutkan.',
     'checkout.rules.proceed.missingPaymentMethod': 'Pilih metode pembayaran terlebih dahulu',
     'checkout.rules.proceed.fallback': 'Lengkapi data yang diperlukan.',
+    'checkout.rules.proceed.missingDraft': 'Menghitung total pesanan…',
+    'checkout.rules.proceed.totalNotPayable':
+      'Total pesanan Rp0 tidak dapat dibayar. Ubah keranjang atau voucher Anda untuk melanjutkan.',
     'checkout.rules.payNow.processing': 'Pembayaran sedang diproses…',
     'checkout.rules.payNow.missingOrderId':
       'ID pesanan tidak ditemukan. Periksa ulang tautan Anda.',
@@ -649,6 +652,9 @@ const EXPECTED: Record<'id' | 'en', Record<string, Expectation>> = {
     'checkout.summary.taxRate': ['Pajak (11%)', { rate: '11' }],
     'checkout.summary.shipping': 'Ongkos kirim',
     'checkout.summary.total': 'Total',
+    'checkout.summary.pending': 'Pilih alamat dan opsi pengiriman untuk melihat total pesanan.',
+    'checkout.summary.error': 'Total pesanan belum dapat dihitung.',
+    'checkout.summary.retry': 'Coba lagi',
     'checkout.mobileBar.total': 'Total pembayaran',
     'checkout.mobileBar.details': 'Lihat rincian',
     'checkout.orderDetails.shippingTitle': 'Detail Pengiriman',
@@ -794,6 +800,14 @@ const EXPECTED: Record<'id' | 'en', Record<string, Expectation>> = {
     'checkout.toast.success': 'Pesanan berhasil dibuat!',
     'checkout.toast.successDescription': ['ID Pesanan: ORD-1', { orderNumber: 'ORD-1' }],
     'checkout.toast.error': 'Gagal memproses pesanan',
+    'checkout.errors.shippingCostChanged':
+      'Ongkos kirim telah diperbarui. Periksa total baru sebelum melanjutkan.',
+    'checkout.errors.shippingUnavailable':
+      'Layanan pengiriman sedang tidak tersedia. Silakan coba lagi.',
+    'checkout.errors.shippingServiceInvalid':
+      'Opsi pengiriman ini tidak lagi tersedia. Pilih opsi lain.',
+    'checkout.errors.totalNotPayable':
+      'Total pesanan Rp0 tidak dapat dibayar. Ubah keranjang atau voucher Anda untuk melanjutkan.',
     'checkout.paymentToast.progress': 'Memproses pembayaran…',
     'checkout.paymentToast.progressDescription': 'Menghubungkan ke penyedia pembayaran.',
     'checkout.paymentToast.ready': 'Pembayaran siap dilanjutkan',
@@ -3731,6 +3745,9 @@ const EXPECTED: Record<'id' | 'en', Record<string, Expectation>> = {
     'checkout.rules.proceed.missingShippingOption': 'Choose a shipping option to continue.',
     'checkout.rules.proceed.missingPaymentMethod': 'Choose a payment method first',
     'checkout.rules.proceed.fallback': 'Complete the required details.',
+    'checkout.rules.proceed.missingDraft': 'Calculating your order total…',
+    'checkout.rules.proceed.totalNotPayable':
+      'An order total of Rp0 cannot be paid. Change your cart or voucher to continue.',
     'checkout.rules.payNow.processing': 'Payment is being processed…',
     'checkout.rules.payNow.missingOrderId': 'Order ID not found. Check your link again.',
     'checkout.rules.payNow.missingOrderDraft':
@@ -3744,6 +3761,9 @@ const EXPECTED: Record<'id' | 'en', Record<string, Expectation>> = {
     'checkout.summary.taxRate': ['Tax (11%)', { rate: '11' }],
     'checkout.summary.shipping': 'Shipping',
     'checkout.summary.total': 'Total',
+    'checkout.summary.pending': 'Choose an address and a shipping option to see your order total.',
+    'checkout.summary.error': 'Your order total could not be calculated yet.',
+    'checkout.summary.retry': 'Try again',
     'checkout.mobileBar.total': 'Payment total',
     'checkout.mobileBar.details': 'View details',
     'checkout.orderDetails.shippingTitle': 'Shipping Details',
@@ -3880,6 +3900,14 @@ const EXPECTED: Record<'id' | 'en', Record<string, Expectation>> = {
     'checkout.toast.success': 'Order created!',
     'checkout.toast.successDescription': ['Order ID: ORD-1', { orderNumber: 'ORD-1' }],
     'checkout.toast.error': 'Failed to process order',
+    'checkout.errors.shippingCostChanged':
+      'The shipping cost was updated. Check the new total before you continue.',
+    'checkout.errors.shippingUnavailable':
+      'The shipping service is unavailable right now. Please try again.',
+    'checkout.errors.shippingServiceInvalid':
+      'This shipping option is no longer available. Choose another one.',
+    'checkout.errors.totalNotPayable':
+      'An order total of Rp0 cannot be paid. Change your cart or voucher to continue.',
     'checkout.paymentToast.progress': 'Processing payment…',
     'checkout.paymentToast.progressDescription': 'Connecting to the payment provider.',
     'checkout.paymentToast.ready': 'Payment ready to continue',

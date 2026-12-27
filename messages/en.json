@@ -1141,7 +1141,9 @@
         "missingAddress": "Complete the shipping address first.",
         "missingShippingOption": "Choose a shipping option to continue.",
         "missingPaymentMethod": "Choose a payment method first",
-        "fallback": "Complete the required details."
+        "fallback": "Complete the required details.",
+        "missingDraft": "Calculating your order total…",
+        "totalNotPayable": "An order total of Rp0 cannot be paid. Change your cart or voucher to continue."
       },
       "payNow": {
         "processing": "Payment is being processed…",
@@ -1158,7 +1160,10 @@
       "tax": "Tax",
       "taxRate": "Tax ({rate}%)",
       "shipping": "Shipping",
-      "total": "Total"
+      "total": "Total",
+      "pending": "Choose an address and a shipping option to see your order total.",
+      "error": "Your order total could not be calculated yet.",
+      "retry": "Try again"
     },
     "mobileBar": {
       "total": "Payment total",
@@ -1441,6 +1446,12 @@
     "paymentConflict": {
       "reservationExpired": "The stock for this order is no longer reserved. Please order again from your cart.",
       "orderNotPayable": "This order can no longer be paid."
+    },
+    "errors": {
+      "shippingCostChanged": "The shipping cost was updated. Check the new total before you continue.",
+      "shippingUnavailable": "The shipping service is unavailable right now. Please try again.",
+      "shippingServiceInvalid": "This shipping option is no longer available. Choose another one.",
+      "totalNotPayable": "An order total of Rp0 cannot be paid. Change your cart or voucher to continue."
     }
   },
   "auth": {

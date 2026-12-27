@@ -61,6 +61,27 @@ type ApiVariant = {
   attributes: Record<string, string>;
 };
 
+type DraftTotals = {
+  subtotal: number;
+  discount: number;
+  tax: number;
+  shipping: number;
+  total: number;
+};
+
+/** One `POST /checkout/draft` the storefront made, with the server's answer. */
+type DraftSnapshot = {
+  request: {
+    cartId: string;
+    shippingAddressId: string;
+    shippingService: string;
+    paymentMethod?: string;
+  };
+  status: number;
+  totals: DraftTotals;
+  shippingCost: number;
+};
+
 type PlacedOrder = {
   orderId: string;
   orderNumber: string;
@@ -79,6 +100,8 @@ const journey: {
   quantity: number;
   ui: { subtotal: number; tax: number; shipping: number; total: number };
   shippingLabel: string;
+  /** Every draft the checkout page requested, in order; the last one priced the order. */
+  drafts: DraftSnapshot[];
   placed: PlacedOrder;
 } = {
   token: '',
@@ -88,6 +111,7 @@ const journey: {
   quantity: 1,
   ui: { subtotal: 0, tax: 0, shipping: 0, total: 0 },
   shippingLabel: '',
+  drafts: [],
   placed: undefined as unknown as PlacedOrder,
 };
 
@@ -251,14 +275,14 @@ test.describe('Order flow (real API)', () => {
 
     // Cart badge, then the cart drawer with the item and the right price.
     const cartButton = page.getByRole('button', {
-      name: /^(Buka keranjang \(1 barang\)|Open cart with 1 item)$/,
+      name: /^(Buka keranjang berisi 1 barang|Open cart with 1 item)$/,
     });
     await expect(cartButton).toBeVisible();
     await expect(cartButton).toContainText('1');
     await cartButton.click();
     const drawer = page.getByRole('dialog', { name: /^(Keranjang Anda|Your cart)$/ });
     await expect(drawer).toContainText(journey.product.title);
-    await expect(drawer).toContainText(/(Jumlah|Qty): 1/);
+    await expect(drawer).toContainText(/(Jumlah|Jml|Qty): 1/);
     await expect(drawer).toContainText(idr(journey.variant.price));
     await drawer.getByRole('button', { name: /^(Tutup|Close)$/ }).click();
     await expect(drawer).toBeHidden();
@@ -273,12 +297,36 @@ test.describe('Order flow (real API)', () => {
     await expect(item.locator('[aria-live="polite"]')).toHaveText('2');
     await expect(item).toContainText(idr(journey.variant.price * journey.quantity));
     await expect(
-      page.getByRole('button', { name: /^(Buka keranjang \(2 barang\)|Open cart with 2 items)$/ }),
+      page.getByRole('button', {
+        name: /^(Buka keranjang berisi 2 barang|Open cart with 2 items)$/,
+      }),
     ).toBeVisible();
     journey.ui.subtotal = journey.variant.price * journey.quantity;
   });
 
   test('3. checks out: adds an address, picks shipping and a payment method', async () => {
+    // The checkout summary is the server's draft; record every draft so the totals the
+    // shopper sees can be compared with what POST /checkout/draft answered.
+    const pendingDrafts: Array<Promise<void>> = [];
+    page.on('response', (response) => {
+      const request = response.request();
+      if (request.method() !== 'POST' || !response.url().endsWith('/checkout/draft')) return;
+      pendingDrafts.push(
+        (async () => {
+          const body = (await response.json().catch(() => null)) as {
+            data?: { totals: DraftTotals; shippingOption: { cost: number } };
+          } | null;
+          if (!body?.data) return;
+          journey.drafts.push({
+            request: request.postDataJSON(),
+            status: response.status(),
+            totals: body.data.totals,
+            shippingCost: body.data.shippingOption.cost,
+          });
+        })(),
+      );
+    });
+
     await page.getByRole('link', { name: /Lanjut ke Pembayaran/ }).click();
     await expect(page).toHaveURL(/\/checkout$/);
     await expect(
@@ -334,7 +382,7 @@ test.describe('Order flow (real API)', () => {
       summary.locator('dl > div').filter({ has: page.locator('dt', { hasText: label }) });
     await expect(row(/^Subtotal$/).locator('dd')).toContainText(idr(journey.ui.subtotal));
     await expect(row(/^(Diskon|Discount)$/)).toHaveCount(0);
-    const shippingText = await row(/^(Pengiriman|Shipping)$/)
+    const shippingText = await row(/^(Ongkos kirim|Pengiriman|Shipping)$/)
       .locator('dd')
       .textContent();
     journey.ui.shipping = parseIdr(shippingText);
@@ -350,6 +398,48 @@ test.describe('Order flow (real API)', () => {
       .textContent();
     journey.ui.total = parseIdr(totalText);
     expect(journey.ui.total).toBe(journey.ui.subtotal + journey.ui.tax + journey.ui.shipping);
+
+    // The summary shows the server draft, not a client-side sum: the last draft the page
+    // requested (after the final shipping and payment choice) carries the same amounts.
+    await Promise.all(pendingDrafts);
+    expect(journey.drafts.length, 'the checkout page requested no draft').toBeGreaterThan(0);
+    const lastDraft = journey.drafts[journey.drafts.length - 1];
+    expect(lastDraft.status).toBe(201);
+    // The option's text runs the service and "Estimasi" together ("YESEstimasi ..."), so
+    // compare by prefix: the draft was requested for the service the shopper picked.
+    const draftService = lastDraft.request.shippingService.split('-').slice(1).join('-');
+    expect(journey.shippingLabel.split(' - ')[1].toLowerCase()).toMatch(
+      new RegExp(`^${escapeRegExp(draftService.toLowerCase())}`),
+    );
+    expect(lastDraft.shippingCost).toBe(journey.ui.shipping);
+    expect(lastDraft.totals).toMatchObject({
+      subtotal: journey.ui.subtotal,
+      tax: journey.ui.tax,
+      shipping: journey.ui.shipping,
+      total: journey.ui.total,
+    });
+  });
+
+  test('3b. the draft the API returns today still equals the summary total', async ({
+    request,
+  }) => {
+    // Independent of the page: ask the API for the same draft again.
+    const lastDraft = journey.drafts[journey.drafts.length - 1];
+    const draft = await readData<{
+      totals: DraftTotals;
+      shippingOption: { cost: number };
+    }>(
+      await request.post(`${API_URL}/checkout/draft`, {
+        headers: apiHeaders(journey.token),
+        // Shipping cost is ignored by the draft: a bogus one must not change the answer.
+        data: { ...lastDraft.request, shippingCost: 1 },
+      }),
+    );
+    expect(draft.totals.total).toBe(journey.ui.total);
+    expect(draft.shippingOption.cost).toBe(journey.ui.shipping);
+    expect(draft.totals.total).toBe(
+      draft.totals.subtotal - draft.totals.discount + draft.totals.tax + draft.totals.shipping,
+    );
   });
 
   test('4. places the order and lands on the payment page', async () => {
@@ -379,6 +469,12 @@ test.describe('Order flow (real API)', () => {
     expect(placed.orderNumber).toMatch(/^ORD-\d{8}-\d{3,}$/);
     expect(placed.status).toBe('pending_payment');
     expect(placed.total).toBe(journey.ui.total);
+    expect(placed.total).toBe(journey.drafts[journey.drafts.length - 1].totals.total);
+    // The page asserts the cost it was shown, and that is the server's quote.
+    expect(checkoutResponse.request().postDataJSON()).toMatchObject({
+      cartId: journey.drafts[journey.drafts.length - 1].request.cartId,
+      shippingCost: journey.drafts[journey.drafts.length - 1].shippingCost,
+    });
 
     if (placed.paymentUrl) {
       await expect(page).toHaveURL(placed.paymentUrl);
@@ -388,7 +484,7 @@ test.describe('Order flow (real API)', () => {
 
     // Payment/review page: the order id, the shipping address and a total that adds up.
     await expect(
-      page.getByRole('heading', { name: /^(Tinjauan Pesanan|Review Pesanan)$/ }),
+      page.getByRole('heading', { name: /^(Tinjau Pesanan|Tinjauan Pesanan|Review Pesanan)$/ }),
     ).toBeVisible();
     await expect(
       page.getByText(new RegExp(`(ID Pesanan|Order ID): ${placed.orderId}`)),
@@ -399,7 +495,7 @@ test.describe('Order flow (real API)', () => {
       idr(journey.ui.subtotal),
     );
     await expect(
-      reviewSummary.locator('dl > div').filter({ hasText: /Pengiriman|Shipping/ }),
+      reviewSummary.locator('dl > div').filter({ hasText: /Ongkos kirim|Pengiriman|Shipping/ }),
     ).toContainText(idr(journey.ui.shipping));
     await expect(
       reviewSummary.getByText('Total', { exact: true }).locator('xpath=following-sibling::span'),
@@ -475,6 +571,10 @@ test.describe('Order flow (real API)', () => {
     expect(order.pricing.total).toBe(
       order.pricing.subtotal - order.pricing.discount + order.pricing.tax + order.pricing.shipping,
     );
+    // Shipping and total are the server draft's, as quoted for the chosen service.
+    const draftUsed = journey.drafts[journey.drafts.length - 1];
+    expect(order.pricing.shipping).toBe(draftUsed.shippingCost);
+    expect(order.pricing.total).toBe(draftUsed.totals.total);
     expect(order.shippingAddress).toMatchObject({
       receiverName: ADDRESS.receiverName,
       city: ADDRESS.city,
@@ -513,9 +613,9 @@ test.describe('Order flow (real API)', () => {
     await expect(page.getByRole('heading', { name: placed.orderNumber })).toBeVisible();
     await expect(page.getByText('Menunggu Pembayaran').first()).toBeVisible();
     await expect(page.getByText(journey.product.title).first()).toBeVisible();
-    await expect(page.getByText(new RegExp(`(Jumlah|Qty) ${journey.quantity} - `))).toContainText(
-      idr(journey.variant.price),
-    );
+    await expect(
+      page.getByText(new RegExp(`(Jumlah|Jml|Qty) ${journey.quantity} - `)),
+    ).toContainText(idr(journey.variant.price));
     await expect(page.getByText(idr(placed.total)).first()).toBeVisible();
   });
 
@@ -757,5 +857,74 @@ test.describe('Order flow negative checks (real API)', () => {
       await request.get(`${API_URL}/carts/${cartId}`, { headers: apiHeaders(token) }),
     );
     expect(cart.items).toHaveLength(0);
+  });
+
+  test('a tampered shippingCost is refused with 409 and creates no order; the quoted rate is accepted', async ({
+    request,
+  }) => {
+    const added = await request.post(`${API_URL}/carts/${cartId}/items`, {
+      headers: apiHeaders(token),
+      data: { productId: product.id, variantId: variant.id, qty: 1 },
+    });
+    expect(added.ok(), await added.text()).toBeTruthy();
+
+    // What the server quotes for the service the shopper picks.
+    const quotes = await readData<Array<{ service: string; cost: number }>>(
+      await request.post(`${API_URL}/carts/${cartId}/quote/shipping`, {
+        headers: apiHeaders(token),
+        data: { destination: ADDRESS.city, courier: 'jne' },
+      }),
+    );
+    expect(quotes.length).toBeGreaterThan(0);
+    const quote = quotes[quotes.length - 1];
+    const shippingService = `jne-${quote.service.toLowerCase()}`;
+    const base = {
+      cartId,
+      shippingAddressId: addressId,
+      shippingService,
+      paymentMethod: 'bank_transfer',
+    };
+
+    // The draft prices shipping on the server and equals the quote.
+    const draft = await readData<{ totals: DraftTotals; shippingOption: { cost: number } }>(
+      await request.post(`${API_URL}/checkout/draft`, {
+        headers: apiHeaders(token),
+        data: { ...base, shippingCost: 1 },
+      }),
+    );
+    expect(draft.shippingOption.cost).toBe(quote.cost);
+    expect(draft.totals.shipping).toBe(quote.cost);
+    expect(quote.cost).toBeGreaterThan(1);
+
+    // A tampered or stale cost: 409 SHIPPING_COST_CHANGED, expected = sent, actual = server rate.
+    for (const staleCost of [1, quote.cost + 1000, -5]) {
+      const refused = await request.post(`${API_URL}/checkout`, {
+        headers: apiHeaders(token),
+        data: { ...base, shippingCost: staleCost },
+      });
+      const text = await refused.text();
+      expect(refused.status(), `shippingCost=${staleCost}: ${text}`).toBe(409);
+      const error = (
+        JSON.parse(text) as { error: { code: string; details?: Record<string, number> } }
+      ).error;
+      expect(error.code).toBe('SHIPPING_COST_CHANGED');
+      expect(error.details).toMatchObject({ expected: staleCost, actual: quote.cost });
+      expect(await ordersOf(request), `no order after shippingCost=${staleCost}`).toHaveLength(0);
+    }
+
+    // Retrying with the cost the server quoted creates the order, priced at the quote.
+    const placed = await readData<{ orderId: string; total: number }>(
+      await request.post(`${API_URL}/checkout`, {
+        headers: apiHeaders(token),
+        data: { ...base, shippingCost: quote.cost },
+      }),
+    );
+    expect(placed.total).toBe(draft.totals.total);
+    const order = await readData<{ pricing: DraftTotals }>(
+      await request.get(`${API_URL}/orders/${placed.orderId}`, { headers: apiHeaders(token) }),
+    );
+    expect(order.pricing.shipping).toBe(quote.cost);
+    expect(order.pricing.total).toBe(draft.totals.total);
+    expect(await ordersOf(request)).toHaveLength(1);
   });
 });
