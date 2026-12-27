@@ -370,11 +370,8 @@ describe('admin products: CSV export', () => {
     await waitFor(() => expect(download.saveBlob).toHaveBeenCalledTimes(1));
     const [blob, filename] = download.saveBlob.mock.calls[0] as [Blob, string];
     expect(filename).toMatch(/^orders-\d{8}-\d{6}\.csv$/);
-    const bytes = await new Promise<ArrayBuffer>((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result as ArrayBuffer);
-      reader.readAsArrayBuffer(blob);
-    });
+    // Not FileReader: on Node 22 the response blob is Node's Blob, which jsdom's reader rejects.
+    const bytes = await blob.arrayBuffer();
     // The saved file keeps the server's UTF-8 BOM (Excel needs it).
     const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(new Uint8Array(bytes));
     expect(text.startsWith('\uFEFForder_number,order_id,status')).toBe(true);
